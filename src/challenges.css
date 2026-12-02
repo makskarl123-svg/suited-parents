@@ -120,3 +120,18 @@
 .pa .pa-tasks button[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
 .pa .pa-choice .pa-chip { flex: none; margin-top: 2px; }
 .pa .pa-choice:disabled { opacity: .55; }
+/* The voice note as the main element: play, a waveform that fills, the length; the transcript behind a disclosure. */
+.pa .pa-vnwrap { margin-top: 12px; }
+.pa .pa-vnwrap .pa-vn { margin-top: 0; }
+.pa .pa-vn button.pl { border: 0; cursor: pointer; }
+.pa .pa-vn button.pl:disabled { opacity: .55; cursor: default; }
+.pa .pa-vn .wave i.on { background: #6E3FA0; }
+.pa .pa-tr-toggle { display: inline-flex; align-items: center; gap: 5px; margin: 8px 0 0 6px; font-weight: 800; font-size: 13px; color: #6E3FA0; }
+.pa .pa-tr-toggle svg { transition: transform .15s ease; }
+.pa .pa-transcript { margin-top: 6px; padding: 10px 12px; border-radius: 14px; background: #FBF7FF; font-size: 14px; line-height: 1.45; color: var(--ink); max-height: 9.5em; overflow-y: auto; }
+/* Practice stars. */
+.pa .pa-stars { display: inline-flex; gap: 1px; margin-left: 6px; vertical-align: 1px; }
+.pa .pa-stars i { font-style: normal; font-size: 15px; color: #D9DED8; }
+.pa .pa-stars i.on { color: #FFC800; }
+.pa .pa-stars.big { margin-left: 0; flex: none; }
+.pa .pa-stars.big i { font-size: 22px; }

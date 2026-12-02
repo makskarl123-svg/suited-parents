@@ -8,10 +8,13 @@
  * one endpoint in its contract.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
+import { ApiError, type AllowanceSchedule, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
+import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
 import { ChallengeCalls, ChallengeFeed, ChallengeLayer, useChallenges, type Challenges } from "./Challenges";
 import { RewardPicker } from "./RewardPicker";
+import { MissionPhotos, PHOTOS_ON } from "./MissionPhotos";
+import { PronounCard } from "../pronoun";
 import { AgreementCard, RulesBuilder } from "./Rules";
 
 type Tab = "today" | "money" | "rewards" | "settings";
@@ -120,7 +123,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1)); }
     finally { setBusy(null); }
   };
-  // Topic challenges: inert unless VITE_TOPIC_CHALLENGES is on.
+  // Topic challenges: inert unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is on.
   const ch = useChallenges({ api, childId, name, colour, view, say, reload: load });
 
   const mine = mandates.filter((m) => m.childIds.includes(childId));
@@ -180,7 +183,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
       {sheet === "give" && view ? <GiveSheet view={view} name={name} how={how} challenge={ch.available} onClose={() => { setSheet(null); }} onPick={(s) => { if (s === "challenge") { setSheet(null); ch.start(); } else setSheet(s); }} /> : null}
       {detail && view ? <RewardDetail view={view} name={name} id={detail} guardianLabel={guardianLabel} busy={busy} onClose={() => { setDetail(null); }} onCancel={(id) => { setDetail(null); void run(`cancel-${id}`, async () => { await api.cancelPledge(childId, id); return "Reward cancelled"; }); }} onCheer={(id) => void run(`cheer-${id}`, async () => { await api.cheer(childId, id); return `${name} got your heart`; })} /> : null}
       {sheet === "send" && view ? <SendSheet name={name} how={how} onClose={() => { setSheet(null); }} onSend={(amount, note) => { setSheet(null); void run("send", async () => { const r = await api.topUp(childId, amount, note || `From ${guardianLabel}`); afterSend(r.payment); }); }} /> : null}
-      {sheet === "pocket" && view ? <PocketSheet view={view} onClose={() => { setSheet(null); }} onSave={(amount, d) => { setSheet(null); void run("pocket", async () => { await api.setAllowance(childId, amount, d); return `${aed(amount)} every ${DAYS[d] ?? "week"}`; }); }} onStop={() => { setSheet(null); void run("pocket", async () => { await api.clearAllowance(childId); return "Pocket money stopped"; }); }} /> : null}
+      {sheet === "pocket" && view ? <PocketSheet view={view} onClose={() => { setSheet(null); }} onSave={(amount, when) => { setSheet(null); void run("pocket", async () => { await api.setAllowance(childId, amount, when); return `${aed(amount)} ${whenWords(when)}`; }); }} onStop={() => { setSheet(null); void run("pocket", async () => { await api.clearAllowance(childId); return "Pocket money stopped"; }); }} /> : null}
       {sheet === "reward" && view ? <RewardPicker api={api} childId={childId} name={name} view={view} guardianLabel={guardianLabel} autoLimit={active ? active.limits.maxPerPayment : null} onClose={() => { setSheet(null); }} onSaved={(msg) => { setSheet(null); setTab("rewards"); say(msg); void load(); }} /> : null}
       {sheet === "permission" && view ? <PermissionSheet name={name} onClose={() => { setSheet(null); }} onStart={(pp, pw, wk) => { setSheet(null); void run("mandate", async () => { const r = await api.createMandate([childId], pp, pw, wk); window.open(r.mandate.authorisationUrl, "_blank", "noopener"); return "Your bank has opened in a new tab. Approve there, then come back."; }); }} /> : null}
 
@@ -479,7 +482,7 @@ function Money({ view, name, colour, total, how, paused, flying, onSend, onPocke
       </div>
       <div className="pa-card"><div className="pa-row">
         <div className="pa-lrow" style={{ padding: 0, border: 0 }}><div className="ic" style={{ background: "#FFC800" }}><img src={ART.coins} alt="" /></div></div>
-        <div className="pa-grow"><b className="din" style={{ fontSize: 16 }}>Pocket money</b><div className="pa-muted">{a ? <Txt s={`${aed(a.amount)} every ${DAYS[a.dayOfWeek] ?? "week"}${how === "auto" ? ", sent automatically" : ", you send it"}`} /> : "Not set yet"}</div></div>
+        <div className="pa-grow"><b className="din" style={{ fontSize: 16 }}>Pocket money</b><div className="pa-muted">{a ? <Txt s={`${aed(a.amount)} ${allowanceWhen(a)}${how === "auto" ? ", sent automatically" : ", you send it"}`} /> : "Not set yet"}</div></div>
         <button type="button" className="pa-btn ghost small" onClick={onPocket}>{a ? "Change" : "Set up"}</button></div></div>
       <div className="pa-card">
         <div className="pa-h2" style={{ marginBottom: 4 }}>Payments</div>
@@ -686,6 +689,8 @@ function Settings({ view, name, api, childId, mine, busy, run, onPermission, gua
     <div className="pa-stack">
       <h1 className="pa-h1">Settings</h1>
       {family !== undefined ? <AgreementCard family={family} me={me} busy={busy === "agree" || busy === "rules"} onWrite={onWriteRules} onAgree={() => { if (family) onAgree(family); }} /> : null}
+      <PronounCard key={childId} name={name} value={view.pronoun} onSave={async (p) => { await api.setPronoun(childId, p); }} />
+      {PHOTOS_ON ? <MissionPhotos api={api} childId={childId} name={name} /> : null}
       <div className="pa-card">
         <span className="pa-eyebrow">{name}'s account</span>
         {view.payee && !changing ? (
@@ -778,7 +783,7 @@ function GiveSheet({ view, name, how, challenge, onClose, onPick }: { view: Capa
       <div className="pa-muted c">{how === "auto" ? "Sent bank to bank within your limits" : "You send it from your banking app"}</div>
       <div style={{ marginTop: 10 }}>
         <button type="button" className="pa-opt" onClick={() => { onPick("send"); }}><span className="ic" style={{ background: "#1CB0F6" }}><img src={ART.gift} alt="" /></span><span className="pa-grow"><b>Send money</b><small>Once, now, with a note {name} sees</small></span></button>
-        <button type="button" className="pa-opt" onClick={() => { onPick("pocket"); }}><span className="ic" style={{ background: "#58CC02" }}><img src={ART.coins} alt="" /></span><span className="pa-grow"><b>Pocket money</b><small>{a ? <Txt s={`${aed(a.amount)} every ${DAYS[a.dayOfWeek] ?? "week"}. Change it`} /> : "The same amount, the same day, every week"}</small></span></button>
+        <button type="button" className="pa-opt" onClick={() => { onPick("pocket"); }}><span className="ic" style={{ background: "#58CC02" }}><img src={ART.coins} alt="" /></span><span className="pa-grow"><b>Pocket money</b><small>{a ? <Txt s={`${aed(a.amount)} ${allowanceWhen(a)}. Change it`} /> : "The same amount, every week or every month"}</small></span></button>
         <button type="button" className="pa-opt" onClick={() => { onPick("reward"); }}><span className="ic" style={{ background: "#FFC800" }}><img src={ART.trophy} alt="" /></span><span className="pa-grow"><b>A reward for learning</b><small>For finishing something {name} is learning</small></span></button>
         {challenge ? <button type="button" className="pa-opt" onClick={() => { onPick("challenge"); }}><span className="ic" style={{ background: "#1CB0F6" }}><img src="/money/art/bag.webp" alt="" /></span><span className="pa-grow"><b>A challenge with real money</b><small>{name} plans a real shop at the end of a topic, you approve it</small></span></button> : null}
       </div>
@@ -801,18 +806,35 @@ function SendSheet({ name, how, onClose, onSend }: { name: string; how: How; onC
   );
 }
 
-function PocketSheet({ view, onClose, onSave, onStop }: { view: CapabilitiesView; onClose: () => void; onSave: (amount: number, day: number) => void; onStop: () => void }) {
+/** Weekly amounts and monthly amounts read differently: a month is about four weeks. */
+const POCKET_AMOUNTS = { weekly: [10, 15, 20, 30, 50], monthly: [50, 100, 150, 200, 300] } as const;
+
+function PocketSheet({ view, onClose, onSave, onStop }: { view: CapabilitiesView; onClose: () => void; onSave: (amount: number, when: AllowanceSchedule) => void; onStop: () => void }) {
   const a = view.allowance ?? null;
   const [amount, setAmount] = useState(a?.amount ?? 20);
-  const [d, setD] = useState(a?.dayOfWeek ?? 5);
+  const [when, setWhen] = useState<AllowanceSchedule>(a ? scheduleOf(a) : { cadence: "weekly", dayOfWeek: 5 });
+  const monthly = when.cadence === "monthly";
+  const pick = (cadence: "weekly" | "monthly"): void => {
+    if (cadence === when.cadence) return;
+    setWhen(cadence === "monthly" ? { cadence, dayOfMonth: 1 } : { cadence, dayOfWeek: 5 });
+    // Keep it about the same money: four weeks to a month, and back.
+    setAmount((n) => (cadence === "monthly" ? Math.round((n * 4) / 10) * 10 || 50 : Math.max(5, Math.round(n / 4 / 5) * 5)));
+  };
   return (
     <Sheet onClose={onClose}>
-      <h3>Pocket money</h3><div className="pa-muted">Same amount, same day, every week.</div>
+      <h3>Pocket money</h3><div className="pa-muted">{monthly ? "Same amount, same date, every month." : "Same amount, same day, every week."}</div>
+      <div className="pa-seg2" style={{ marginTop: 14 }} role="group" aria-label="How often">
+        <button type="button" aria-pressed={!monthly} onClick={() => { pick("weekly"); }}>Every week</button>
+        <button type="button" aria-pressed={monthly} onClick={() => { pick("monthly"); }}>Every month</button>
+      </div>
       <div className="pa-eyebrow" style={{ marginTop: 14 }}>How much</div>
-      <div className="pa-amounts">{[10, 15, 20, 30, 50].map((v) => <button key={v} type="button" className="pa-amt" aria-pressed={amount === v} onClick={() => { setAmount(v); }}>{v}</button>)}</div>
-      <div className="pa-eyebrow" style={{ marginTop: 14 }}>Which day</div>
-      <div className="pa-amounts">{DAYS.map((x, i) => <button key={x} type="button" className="pa-amt" aria-pressed={d === i} onClick={() => { setD(i); }}>{x.slice(0, 3)}</button>)}</div>
-      <button type="button" className="pa-btn block" style={{ marginTop: 18 }} onClick={() => { onSave(amount, d); }}><Amt n={amount} /> every {DAYS[d]}</button>
+      <div className="pa-amounts">{POCKET_AMOUNTS[when.cadence].map((v) => <button key={v} type="button" className="pa-amt" aria-pressed={amount === v} onClick={() => { setAmount(v); }}>{v}</button>)}</div>
+      <div className="pa-eyebrow" style={{ marginTop: 14 }}>{monthly ? "Which date" : "Which day"}</div>
+      {when.cadence === "weekly"
+        ? <div className="pa-amounts">{DAYS.map((x, i) => <button key={x} type="button" className="pa-amt" aria-pressed={when.dayOfWeek === i} onClick={() => { setWhen({ cadence: "weekly", dayOfWeek: i }); }}>{x.slice(0, 3)}</button>)}</div>
+        : <><div className="pa-dates" role="group" aria-label="Which date">{MONTH_DATES.map((n) => <button key={n} type="button" aria-pressed={when.dayOfMonth === n} aria-label={`The ${ordinal(n)}`} onClick={() => { setWhen({ cadence: "monthly", dayOfMonth: n }); }}>{n}</button>)}</div>
+          <div className="pa-small" style={{ margin: "8px 4px 0" }}>Up to the 28th, so it lands every month, February too.</div></>}
+      <button type="button" className="pa-btn block" style={{ marginTop: 18 }} onClick={() => { onSave(amount, when); }}><Amt n={amount} /> {whenWords(when)}</button>
       {a ? <button type="button" className="pa-btn danger block" style={{ marginTop: 10 }} onClick={onStop}>Stop pocket money</button> : null}
     </Sheet>
   );
