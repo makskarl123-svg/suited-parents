@@ -1,0 +1,122 @@
+/*
+ * Topic challenges, the parent's side (behind VITE_TOPIC_CHALLENGES). From the
+ * approved prototype (suited-marketing fintech/screens/topic-challenge, Karl 10/10)
+ * in the parents' colour pass: calm chrome, the brand green on the challenge's
+ * own moments. Two kinds of money: task money (blue) to practise with, reward
+ * (yellow) to keep. Every rule starts with .pa: this file loads before premium.css.
+ */
+
+/* The green panel: topic art, the plan, the steps, planned against spent. */
+.pa .pa-chpanel { margin-top: 12px; border-radius: 20px; position: relative; overflow: hidden; padding: 14px; background: var(--brand); }
+.pa .pa-chpanel.art { height: 118px; padding: 0; }
+.pa .pa-chpanel .tcard { position: absolute; left: max(18px, calc(50% - 150px)); top: 20px; width: 150px; padding: 11px 12px; background: var(--surface); border-radius: 16px; box-shadow: 0 10px 20px -12px rgba(0, 0, 0, .35); transform: rotate(-5deg); }
+.pa .pa-chpanel .tcard b { display: block; font-family: "DIN Round", sans-serif; font-size: 16px; line-height: 1.15; overflow-wrap: anywhere; }
+.pa .pa-chpanel .tcard small { display: block; margin-top: 3px; font-size: 10px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: var(--ink-2); }
+.pa .pa-chpanel .tcard .pa-dots { margin-top: 8px; }
+.pa .pa-chpanel .tbag { position: absolute; right: max(20px, calc(50% - 150px)); top: 16px; width: 84px; height: 84px; display: grid; place-items: center; background: var(--sky); border-radius: 16px; box-shadow: 0 10px 20px -12px rgba(0, 0, 0, .35); transform: rotate(7deg); }
+.pa .pa-chpanel .tbag img { width: 62px; }
+
+.pa .pa-q { font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 16px; margin-top: 14px; }
+.pa .pa-fine { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; margin-top: 10px; }
+.pa .pa-status { margin-top: 12px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.pa .pa-status b { color: var(--ink); }
+.pa .pa-chamts { margin-top: 18px; }
+.pa .pa-nowrap { white-space: nowrap; }
+.pa .pa-amt.rec { position: relative; }
+.pa .pa-amt.rec::after { content: "Recommended"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-family: "Manrope", sans-serif; font-size: 9px; font-weight: 800; letter-spacing: 0; color: var(--brand-ink); background: var(--brand); padding: 1px 5px; border-radius: 99px; white-space: nowrap; }
+.pa .pa-amt.rec[aria-pressed="true"]::after { box-shadow: 0 0 0 2px var(--surface); }
+
+/* Task money and reward: the two kinds of money, always in these colours. */
+.pa .pa-chip.task { background: #DDF4FF; color: #0B5A80; }
+.pa .pa-chip.reward { background: #FFF3C4; color: #6B5300; }
+
+/* The plan on a white tile. */
+.pa .pa-lst { background: var(--surface); border-radius: 16px; box-shadow: 0 10px 20px -12px rgba(0, 0, 0, .35); padding: 10px 12px; }
+.pa .pa-lr { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; }
+.pa .pa-lr span:first-child { color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.pa .pa-lr b { font-family: "DIN Round", sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.pa .pa-lr.tot { border-top: 1.5px solid var(--line); margin-top: 6px; padding-top: 8px; font-size: 15px; }
+.pa .pa-lr.tot span:first-child { color: var(--ink); font-weight: 800; }
+.pa .pa-spot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--fox); margin-right: 6px; vertical-align: 1px; }
+.pa .pa-legend { font-size: 11.5px; font-weight: 800; color: var(--brand-ink); margin-top: 8px; }
+.pa .pa-links { display: flex; justify-content: center; gap: 22px; margin-top: 10px; }
+.pa .pa-link { display: block; margin: 10px auto 0; font-weight: 700; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+.pa .pa-links .pa-link { margin: 0; }
+.pa .pa-link.quiet { color: var(--ink-2); }
+.pa .pa-link.small { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+.pa .pa-sendback { margin-top: 12px; padding: 12px; border-radius: 18px; background: var(--wash); }
+.pa .pa-sendback .pa-field input { background: var(--surface); }
+
+/* The five steps: done white, now dark, later faded. */
+.pa .pa-track5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; position: relative; }
+.pa .pa-track5::before { content: ""; position: absolute; left: 10%; right: 10%; top: 17px; height: 3px; background: rgba(255, 255, 255, .4); border-radius: 3px; }
+.pa .pa-tk { display: grid; justify-items: center; gap: 6px; position: relative; font-size: 11px; font-weight: 800; color: var(--brand-ink); text-align: center; }
+.pa .pa-tk i { width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, .45); display: grid; place-items: center; }
+.pa .pa-tk.done i { background: var(--surface); }
+.pa .pa-tk.now i { background: var(--ink); box-shadow: 0 0 0 4px rgba(255, 255, 255, .6); animation: pa-ping2 1.8s infinite; }
+.pa .pa-tk.later { opacity: .6; }
+@keyframes pa-ping2 { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .8); } 70% { box-shadow: 0 0 0 9px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+
+/* Planned against spent. */
+.pa .pa-chpanel.result { overflow: visible; margin-top: 24px; padding-top: 28px; }
+.pa .pa-sticker { position: absolute; left: 12px; top: -14px; transform: rotate(6deg); background: var(--bee); color: #4A3A00; font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 13px; border-radius: 12px; padding: 6px 10px; box-shadow: 0 4px 0 #E0A800; }
+.pa .pa-bars2 { display: grid; gap: 10px; }
+.pa .pa-bars2 .b2 { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: center; font-size: 12px; font-weight: 800; color: var(--brand-ink); }
+.pa .pa-bars2 .bt { height: 18px; border-radius: 99px; background: rgba(255, 255, 255, .4); overflow: hidden; }
+.pa .pa-bars2 .bt i { display: block; height: 100%; border-radius: 99px; background: var(--surface); animation: pa-grow .9s cubic-bezier(.2, .9, .3, 1) both; transform-origin: left; }
+.pa .pa-bars2 .bt i.sp { background: var(--ink); }
+.pa .pa-bars2 b { font-family: "DIN Round", sans-serif; font-size: 15px; text-align: right; min-width: 50px; font-variant-numeric: tabular-nums; }
+@keyframes pa-grow { from { transform: scaleX(0); } }
+.pa .pa-swaps { margin-top: 12px; display: grid; gap: 8px; }
+.pa .pa-swaps .sw { display: flex; gap: 10px; align-items: center; font-size: 14px; line-height: 1.35; }
+.pa .pa-swaps .sw i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-style: normal; }
+.pa .pa-swaps .sw i.good { background: #EAF8DD; }
+.pa .pa-swaps .sw i.over { background: #FFF0DB; color: #E07C00; font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 14px; }
+.pa .pa-vn { display: flex; align-items: center; gap: 10px; margin-top: 12px; background: #F6EDFF; border-radius: 18px; padding: 10px 12px; }
+.pa .pa-vn .pl { width: 38px; height: 38px; border-radius: 50%; background: var(--beetle); display: grid; place-items: center; flex: none; }
+.pa .pa-vn b { display: block; font-size: 12px; font-weight: 800; color: #6E3FA0; }
+.pa .pa-vn .wave { display: flex; align-items: center; gap: 2.5px; height: 24px; margin-top: 2px; }
+.pa .pa-vn .wave i { width: 3px; border-radius: 3px; background: #B98AE0; flex: none; }
+.pa .pa-vn small { font-weight: 800; font-size: 12px; color: #6E3FA0; flex: none; }
+.pa .pa-keep { display: flex; gap: 10px; align-items: center; margin-top: 12px; background: #FFF8DC; border-radius: 18px; padding: 10px 12px; font-size: 14px; line-height: 1.4; }
+.pa .pa-keep img { width: 40px; flex: none; }
+.pa .pa-keep.warn { background: #FFF0DB; }
+.pa .pa-keep .pa-chip { height: 22px; vertical-align: 1px; }
+.pa .pa-rule { margin-top: 10px; }
+.pa .pa-rule .pa-seg2 { background: var(--wash); }
+.pa .pa-rule .pa-dchips button { background: var(--wash); }
+.pa .pa-rule .pa-dchips button[aria-pressed="true"] { background: var(--ink); }
+.pa .pa-cheer:disabled[aria-pressed="false"] { opacity: .55; }
+.pa .pa-cheer[aria-pressed="true"] { background: #FFF1F1; box-shadow: inset 0 0 0 1.5px #FFC9C9; color: var(--ink); }
+.pa .pa-report { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1.5px solid var(--line); font-size: 13px; color: var(--ink-2); font-weight: 600; }
+
+/* The top banner: once per change the parent should look at. */
+.pa .pa-notif { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top, 0px)); width: min(500px, calc(100% - 20px)); z-index: 32; background: rgba(255, 255, 255, .97); border-radius: 22px; padding: 11px 13px; box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .35), 0 0 0 1px var(--line); display: flex; gap: 10px; align-items: center; text-align: left; animation: pa-drop .35s cubic-bezier(.2, .9, .3, 1) both; }
+@media (min-width: 900px) { .pa .pa-notif { top: 34px; } }
+.pa .pa-notif .ap { width: 36px; height: 36px; border-radius: 10px; background: var(--brand); display: grid; place-items: center; flex: none; }
+.pa .pa-notif b { display: block; font-size: 13.5px; }
+.pa .pa-notif small { display: block; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; }
+@keyframes pa-drop { from { transform: translate(-50%, -30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+
+/* Sent: from the parent's bank to the child's own account. */
+.pa .pa-flow2 { display: grid; grid-template-columns: 70px 1fr 70px; align-items: center; gap: 8px; margin: 16px 4px 10px; }
+.pa .pa-flow2 .end { display: grid; justify-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-align: center; color: var(--ink-2); }
+.pa .pa-flow2 .end i { font-style: normal; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; }
+.pa .pa-flow2 .wire { height: 28px; position: relative; }
+.pa .pa-flow2 .wire::before { content: ""; position: absolute; left: 0; right: 0; top: 13px; border-top: 2px dashed var(--line); }
+.pa .pa-flow2 .wire.go::before { border-top-color: var(--sky); }
+.pa .pa-flow2 .coin { position: absolute; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--bee); box-shadow: 0 3px 0 #E0A800; display: grid; place-items: center; color: #6B5300; font-size: 12px; animation: pa-coin2 1.1s cubic-bezier(.5, 0, .3, 1) infinite; }
+.pa .pa-flow2 .coin .dh { margin: 0; }
+.pa .pa-flow2 .coin.done { animation: none; left: calc(100% - 28px); }
+@keyframes pa-coin2 { from { left: 0; } to { left: calc(100% - 28px); } }
+.pa .pa-sentok { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 17px; text-align: center; animation: pa-pop .45s cubic-bezier(.2, 1.5, .4, 1) both; }
+.pa .pa-sentok i { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); display: grid; place-items: center; flex: none; }
+.pa .pa-rcpt { margin-top: 14px; padding: 12px 14px; border-radius: 18px; background: var(--wash); }
+.pa .pa-rcpt .pa-lr { font-size: 14px; }
+
+/* A challenge for any topic. */
+.pa .pa-tasks { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.pa .pa-tasks button { height: 38px; padding: 0 15px; border-radius: 99px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 700; font-size: 14px; }
+.pa .pa-tasks button[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+.pa .pa-choice .pa-chip { flex: none; margin-top: 2px; }
+.pa .pa-choice:disabled { opacity: .55; }
