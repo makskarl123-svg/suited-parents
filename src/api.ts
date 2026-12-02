@@ -90,7 +90,7 @@ export interface Goals { childId: string; grade: number; domains: GoalsDomain[];
  * sent: moving. confirmed: by the bank, or by the parent and the child together. failed: refused.
  */
 export type PaymentStatus = "due" | "sent" | "detected" | "confirmed" | "failed";
-export interface Payment { id: string; childId: string; kind: "allowance" | "pledge" | "ask" | "top-up"; amount: number; currency: string; description: string; fromGuardianId: string; status: PaymentStatus; history: { status: PaymentStatus; at: string; by: string; note?: string }[]; confirmedBy?: "provider" | "bank-read" | "family"; parentSaidSentAt?: string; childSaidReceivedAt?: string; failureReason?: string; createdAt: string }
+export interface Payment { id: string; childId: string; kind: "allowance" | "pledge" | "ask" | "top-up" | "challenge"; moneyKind?: "task" | "reward"; challengeId?: string; amount: number; currency: string; description: string; fromGuardianId: string; status: PaymentStatus; history: { status: PaymentStatus; at: string; by: string; note?: string }[]; confirmedBy?: "provider" | "bank-read" | "family"; parentSaidSentAt?: string; childSaidReceivedAt?: string; failureReason?: string; createdAt: string }
 
 /** The child's own account, as Suited shows it. The IBAN stays with the payments provider. */
 export interface Payee { label: string; last4: string; registeredAt: string; check?: { result: PayeeCheck["result"]; maskedName?: string; bankName?: string; at: string } | null }
@@ -118,6 +118,57 @@ export interface ChildSummary { childId: string; displayName: string; gateSet: s
 
 /** A connection a parent started from the code on a child's screen. */
 export interface PairingSummary { id: string; status: "waiting" | "claimed" | "connected" | "declined" | "cancelled" | "expired"; displayName: string; grade: number; expiresAt: string; decidedAt?: string }
+
+/* ─── Topic challenges: one real-world money task at the end of a topic ─── */
+
+/**
+ * on → planned → approved → (send) paid → shopping → receiptSubmitted → checked → reflected → closed.
+ * "till" skips paid; cancelled from on, planned or approved.
+ */
+export type ChallengeStatus = "on" | "planned" | "approved" | "paid" | "shopping" | "receiptSubmitted" | "checked" | "reflected" | "closed" | "cancelled";
+export type PayMode = "send" | "till";
+/** What happens to change left from task money. "keep" makes it reward money. */
+export type LeftoverRule = "keep" | "save" | "return";
+/** The child's age band. The amount is a recommendation, never a limit. */
+export interface ChallengeBand { id: string; grades: number[]; recommendedAmount: number }
+export interface PlanLine { item: string; price: number; qty: number; spotted?: boolean }
+/** One receipt line: `price` is the line's total. */
+export interface ReceiptItem { name: string; price: number; qty: number }
+export interface CheckLine { item: string; planned?: number; actual?: number; diff?: number; status: "on-plan" | "close" | "over" | "under" | "not-planned" | "not-bought" }
+/** Budget against actual. `notes` are written to the child. */
+export interface ChallengeCheck { lines: CheckLine[]; plannedTotal: number; actualTotal: number; variance: number; withinPlan: boolean; notes: string[]; source: "receipt" | "parent"; at: string }
+export interface TopicChallenge {
+  id: string; childId: string; grade: number; band: string;
+  topic: { domain: string; thread: string; title: string };
+  /** The task in the parent's words: "Family dinner". */
+  task: string;
+  /** The most the plan may cost, chosen by the parent. */
+  amount: number; currency: "AED";
+  leftoverRule: LeftoverRule;
+  status: ChallengeStatus;
+  history: { status: ChallengeStatus; at: string; by: string; note?: string }[];
+  offeredBy: string; offeredAt: string;
+  spotted: { item: string; price: number; at: string }[];
+  plan?: { lines: PlanLine[]; total: number; at: string; by: string };
+  sentBack?: { by: string; at: string; note: string };
+  approval?: { by: string; at: string; payMode: PayMode; sendAmount: number };
+  /** The task money; its true state lives in the payment (view.payments, kind "challenge"). */
+  payment?: { paymentId: string; attempt: number; status: PaymentStatus };
+  /** What the receipt said. The image is never kept. */
+  receipt?: { submittedAt: string; by: string; reader: string; items: ReceiptItem[]; total: number; imageKept: false };
+  receiptProblem?: string;
+  check?: ChallengeCheck;
+  /** noteRef: "vn:<id>:<seconds>", a voice note kept by the learning app. */
+  reflection?: { at: string; noteRef?: string };
+  leftover?: { amount: number; rule: LeftoverRule; outcome: "reward" | "returned" | "saved" | "none"; jarId?: string; at: string; by: string };
+  closedAt?: string;
+  cancelled?: { by: string; at: string; note?: string };
+  updatedAt: string;
+  /** Spotted prices, ready for the plan. */
+  prefill: PlanLine[];
+}
+export interface ChallengesView { childId: string; band: ChallengeBand | null; challenges: TopicChallenge[] }
+export interface ChallengeOffer { domain: string; thread: string; title?: string; task: string; amount: number; leftoverRule?: LeftoverRule }
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
@@ -309,5 +360,50 @@ export class MoneyApi {
   /** This parent agrees to the version they read. */
   agreeToAgreement(familyId: string, version: number): Promise<{ family: FamilyAgreement }> {
     return this.call(`/families/${encodeURIComponent(familyId)}/agreement/ack`, { method: "POST", body: JSON.stringify({ version }) });
+  }
+
+  /* ─── Topic challenges ─── */
+
+  /** The child's challenges and age band (with the recommended amount). */
+  challenges(childId: string): Promise<ChallengesView> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges`);
+  }
+
+  /** Turn a challenge on for a topic, with the amount the parent chose. */
+  startChallenge(childId: string, offer: ChallengeOffer): Promise<{ challenge: TopicChallenge }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges`, { method: "POST", body: JSON.stringify(offer) });
+  }
+
+  private challengeStep(childId: string, challengeId: string, step: string, body: object): Promise<{ challenge: TopicChallenge }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges/${encodeURIComponent(challengeId)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  /** Not yet: the plan goes back to the child with a note. */
+  sendBackChallenge(childId: string, challengeId: string, note?: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "send-back", note ? { note } : {});
+  }
+
+  /** Yes to the plan. "send" moves the task money now (sendAmount between the plan's total and the amount); "till" moves nothing. */
+  approveChallenge(childId: string, challengeId: string, payMode: PayMode, sendAmount?: number): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "approve", { payMode, ...(sendAmount !== undefined ? { sendAmount } : {}) });
+  }
+
+  /** Try the task money again after the bank refused it. */
+  retryChallengePayment(childId: string, challengeId: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "retry-payment", {});
+  }
+
+  /** The parent's say on the numbers: a receipt that couldn't be read, or a misread one. */
+  checkChallenge(childId: string, challengeId: string, total: number, items?: ReceiptItem[]): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "check", { total, ...(items ? { items } : {}) });
+  }
+
+  /** Close it and settle the change by the rule (a jar for "save"). The parent's Cheer. */
+  closeChallenge(childId: string, challengeId: string, rule?: LeftoverRule, jarId?: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "close", { ...(rule ? { rule } : {}), ...(jarId ? { jarId } : {}) });
+  }
+
+  cancelChallenge(childId: string, challengeId: string, note?: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "cancel", note ? { note } : {});
   }
 }
