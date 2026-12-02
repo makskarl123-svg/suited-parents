@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
+import { ChallengeCalls, ChallengeFeed, ChallengeLayer, useChallenges, type Challenges } from "./Challenges";
 import { RewardPicker } from "./RewardPicker";
 import { AgreementCard, RulesBuilder } from "./Rules";
 
@@ -119,6 +120,8 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1)); }
     finally { setBusy(null); }
   };
+  // Topic challenges: inert unless VITE_TOPIC_CHALLENGES is on.
+  const ch = useChallenges({ api, childId, name, colour, view, say, reload: load });
 
   const mine = mandates.filter((m) => m.childIds.includes(childId));
   const active = mine.find((m) => m.status === "active");
@@ -153,12 +156,12 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
             </div>
             <button type="button" className="pa-bell" aria-label="What needs you" onClick={() => { setTab("today"); }}>
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#111A14" strokeWidth="2.2" strokeLinecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0" /></svg>
-              {view && decisionsCount(view, how, pending, stopped) > 0 ? <i>{decisionsCount(view, how, pending, stopped)}</i> : null}
+              {view && decisionsCount(view, how, pending, stopped) + ch.count > 0 ? <i>{decisionsCount(view, how, pending, stopped) + ch.count}</i> : null}
             </button>
           </div>
           {error ? <div className="pa-err">{error}</div> : null}
           {!view && !error ? <div className="pa-card pa-muted">Loading…</div> : null}
-          {view && tab === "today" ? <Today view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} /> : null}
+          {view && tab === "today" ? <Today view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} /> : null}
           {view && tab === "money" ? <Money view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} /> : null}
           {view && tab === "rewards" ? <Rewards view={view} name={name} onNew={() => { setSheet("reward"); }} onOpen={setDetail} /> : null}
           {view && tab === "settings" ? <Settings view={view} name={name} api={api} childId={childId} mine={mine} busy={busy} run={run} onPermission={() => { setSheet("permission"); }} guardianLabel={guardianLabel} onSwitchGuardian={onSwitchGuardian} onConnectChild={onConnectChild} family={family} me={me} onWriteRules={writeRules} onAgree={(fam) => void run("agree", async () => { setFamily((await api.agreeToAgreement(fam.familyId, fam.version)).family); return "You agreed to your family's rules"; })} /> : null}
@@ -174,7 +177,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
         </nav>
       </div>
 
-      {sheet === "give" && view ? <GiveSheet view={view} name={name} how={how} onClose={() => { setSheet(null); }} onPick={(s) => { setSheet(s); }} /> : null}
+      {sheet === "give" && view ? <GiveSheet view={view} name={name} how={how} challenge={ch.available} onClose={() => { setSheet(null); }} onPick={(s) => { if (s === "challenge") { setSheet(null); ch.start(); } else setSheet(s); }} /> : null}
       {detail && view ? <RewardDetail view={view} name={name} id={detail} guardianLabel={guardianLabel} busy={busy} onClose={() => { setDetail(null); }} onCancel={(id) => { setDetail(null); void run(`cancel-${id}`, async () => { await api.cancelPledge(childId, id); return "Reward cancelled"; }); }} onCheer={(id) => void run(`cheer-${id}`, async () => { await api.cheer(childId, id); return `${name} got your heart`; })} /> : null}
       {sheet === "send" && view ? <SendSheet name={name} how={how} onClose={() => { setSheet(null); }} onSend={(amount, note) => { setSheet(null); void run("send", async () => { const r = await api.topUp(childId, amount, note || `From ${guardianLabel}`); afterSend(r.payment); }); }} /> : null}
       {sheet === "pocket" && view ? <PocketSheet view={view} onClose={() => { setSheet(null); }} onSave={(amount, d) => { setSheet(null); void run("pocket", async () => { await api.setAllowance(childId, amount, d); return `${aed(amount)} every ${DAYS[d] ?? "week"}`; }); }} onStop={() => { setSheet(null); void run("pocket", async () => { await api.clearAllowance(childId); return "Pocket money stopped"; }); }} /> : null}
@@ -182,6 +185,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
       {sheet === "permission" && view ? <PermissionSheet name={name} onClose={() => { setSheet(null); }} onStart={(pp, pw, wk) => { setSheet(null); void run("mandate", async () => { const r = await api.createMandate([childId], pp, pw, wk); window.open(r.mandate.authorisationUrl, "_blank", "noopener"); return "Your bank has opened in a new tab. Approve there, then come back."; }); }} /> : null}
 
       {rulesOpen && family ? <RulesBuilder api={api} kids={kids} family={family} onClose={() => { setRulesOpen(false); }} onSaved={(fam) => { setFamily(fam); setRulesOpen(false); setTab("settings"); say(`Saved. ${kids.length === 1 ? `${name} sees it` : "Your children see it"} and can agree in the Suited app`); }} /> : null}
+      <ChallengeLayer ch={ch} />
       {toast ? <div className="pa-toast" role="status"><span className="pa-grow"><Txt s={toast.msg} /></span>{toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button> : null}</div> : null}
       {celebration ? <Celebrate name={name} amount={celebration.amount} line={celebration.line} onClose={() => { setCelebration(null); }} /> : null}
     </div>
@@ -215,7 +219,7 @@ function Panel({ colour, art, title, line, done, total, height }: { colour: stri
   );
 }
 
-function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void }) {
+function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges }) {
   // Reading the child's own account (the one money is sent to): money landing is spotted, nobody needs to confirm.
   const reading = view.bank?.status === "active" && !!view.bank.balance && view.bank.matchesAccount !== false;
   const due = (view.pledges ?? []).filter((p) => p.status === "due");
@@ -229,7 +233,10 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
   const lessons = view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
   const open = (view.pledges ?? []).filter((p) => p.status === "open");
   const setupStep = needsAccount(view);
-  const count = (setupStep ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0);
+  const count = (setupStep ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0) + ch.count;
+  const rulesStep = family !== undefined && (!family || family.version === 0) && !setupStep;
+  // A challenge just turned on reads as done, unless another card is still waiting here.
+  const justOn = !!ch.justOn && !rulesStep;
   const capOf = (p: Pledge): Progressed => progressed(view, p);
 
   return (
@@ -246,7 +253,7 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
         <div className="pa-trust"><Lock />You set the limits · Stop any time</div>
       </div>
 
-      <div className="pa-section"><span>{count ? `Your call · ${count}` : "Your call"}</span>{count ? <small>Takes a minute</small> : null}</div>
+      <div className="pa-section"><span>{count ? `Your call · ${count}` : justOn ? "Done" : "Your call"}</span>{count ? <small>Takes a minute</small> : justOn ? <small>Just now</small> : null}</div>
 
       {stopped ? (
         <article className="pa-post">
@@ -257,7 +264,7 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
         </article>
       ) : null}
 
-      {family !== undefined && (!family || family.version === 0) && !setupStep ? (
+      {rulesStep ? (
         <article className="pa-post">
           <Seen name={name} child={false} when="Takes two minutes" />
           <div className="pa-say">Agree your family's <em>money rules</em></div>
@@ -285,6 +292,8 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
           <div className="pa-small" style={{ marginTop: 10 }}>Bank couldn't find the account? Cancel, check {name}'s account in Settings, and start again.</div>
         </article>
       ) : null}
+
+      <ChallengeCalls ch={ch} />
 
       {due.map((p) => {
         const c = capOf(p); const tot = c.progress?.total ?? 0;
@@ -325,11 +334,13 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
         </article>
       ))}
 
-      {count === 0 ? (
+      {count === 0 && !ch.justOn ? (
         <div className="pa-card pa-done"><img src={FRANK} alt="Frank" /><div className="pa-h2">All caught up</div><div className="pa-muted" style={{ marginTop: 4 }}>Nothing needs you right now. We'll tell you when {name} finishes something.</div></div>
       ) : null}
 
       {waiting.length ? <div className="pa-card"><div className="pa-small"><Txt s={`${reading ? `Waiting for it to land in ${name}'s account` : `Waiting for ${name} to confirm`}: ${waiting.map((p) => aed(p.amount)).join(", ")}`} /></div></div> : null}
+
+      <ChallengeFeed ch={ch} />
 
       <FrankNote name={name} lessons={lessons} saved={saved} next={open[0]} cap={open[0] ? capOf(open[0]) : undefined} />
 
@@ -354,6 +365,7 @@ function RecentPost({ p, name }: { p: Payment; name: string }) {
         {p.kind === "allowance" ? <>You <em>sent</em> {name} <Amt n={p.amount} /> <em>pocket money</em></>
           : p.kind === "pledge" ? <>You <em>sent</em> <Amt n={p.amount} /> <em>for finishing</em> {gate ?? "a reward"}</>
           : p.kind === "ask" ? <>You <em>said yes to</em> <Amt n={p.amount} /> <em>for</em> {note}</>
+          : p.kind === "challenge" ? <>You <em>sent</em> {name} <Amt n={p.amount} /> <em>of</em> task money <em>·</em> {note.replace(/^Task money:\s*/, "")}</>
           : <>You <em>sent</em> {name} <Amt n={p.amount} />{note && !/^From /.test(note) ? <> <em>·</em> {note}</> : null}</>}
       </div>
     </div>
@@ -758,7 +770,7 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 }
 
 /** The Give button: every way to give, one tap away from any tab. */
-function GiveSheet({ view, name, how, onClose, onPick }: { view: CapabilitiesView; name: string; how: How; onClose: () => void; onPick: (s: "send" | "pocket" | "reward") => void }) {
+function GiveSheet({ view, name, how, challenge, onClose, onPick }: { view: CapabilitiesView; name: string; how: How; challenge: boolean; onClose: () => void; onPick: (s: "send" | "pocket" | "reward" | "challenge") => void }) {
   const a = view.allowance ?? null;
   return (
     <Sheet onClose={onClose}>
@@ -768,6 +780,7 @@ function GiveSheet({ view, name, how, onClose, onPick }: { view: CapabilitiesVie
         <button type="button" className="pa-opt" onClick={() => { onPick("send"); }}><span className="ic" style={{ background: "#1CB0F6" }}><img src={ART.gift} alt="" /></span><span className="pa-grow"><b>Send money</b><small>Once, now, with a note {name} sees</small></span></button>
         <button type="button" className="pa-opt" onClick={() => { onPick("pocket"); }}><span className="ic" style={{ background: "#58CC02" }}><img src={ART.coins} alt="" /></span><span className="pa-grow"><b>Pocket money</b><small>{a ? <Txt s={`${aed(a.amount)} every ${DAYS[a.dayOfWeek] ?? "week"}. Change it`} /> : "The same amount, the same day, every week"}</small></span></button>
         <button type="button" className="pa-opt" onClick={() => { onPick("reward"); }}><span className="ic" style={{ background: "#FFC800" }}><img src={ART.trophy} alt="" /></span><span className="pa-grow"><b>A reward for learning</b><small>For finishing something {name} is learning</small></span></button>
+        {challenge ? <button type="button" className="pa-opt" onClick={() => { onPick("challenge"); }}><span className="ic" style={{ background: "#1CB0F6" }}><img src="/money/art/bag.webp" alt="" /></span><span className="pa-grow"><b>A challenge with real money</b><small>{name} plans a real shop at the end of a topic, you approve it</small></span></button> : null}
       </div>
     </Sheet>
   );
