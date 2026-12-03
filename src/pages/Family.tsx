@@ -15,6 +15,7 @@ import { ChallengeCalls, ChallengeFeed, ChallengeLayer, useChallenges, type Chal
 import { RewardPicker } from "./RewardPicker";
 import { MissionPhotos } from "./MissionPhotos";
 import { useFeature } from "../features";
+import { BoostsDue, EidiyaCard, GrowCard } from "./Grow";
 import { PronounCard } from "../pronoun";
 import { AgreementCard, RulesBuilder } from "./Rules";
 
@@ -104,6 +105,9 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   };
 
   useEffect(() => { seen.current = new Map(); setView(null); void load(); }, [load]);
+  // Growing the child's money (Grow.tsx): family interest and goal matching, Eidiya links. Off unless the service says on.
+  const boostsOn = useFeature("familyInterest");
+  const giftsOn = useFeature("eidiyaLinks");
 
   // While money is moving or a bank approval is pending, check back every few seconds.
   const moving = (view?.payments ?? []).some((p) => p.status === "sent" || p.status === "detected") || mandates.some((m) => m.status === "pending") || view?.bank?.status === "pending";
@@ -165,8 +169,8 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
           </div>
           {error ? <div className="pa-err">{error}</div> : null}
           {!view && !error ? <div className="pa-card pa-muted">Loading…</div> : null}
-          {view && tab === "today" ? <Today view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} /> : null}
-          {view && tab === "money" ? <Money view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} /> : null}
+          {view && tab === "today" ? <Today view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} boostsOn={boostsOn} /> : null}
+          {view && tab === "money" ? <Money view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} grow={{ api, childId, busy, run, boostsOn, giftsOn }} /> : null}
           {view && tab === "rewards" ? <Rewards view={view} name={name} onNew={() => { setSheet("reward"); }} onOpen={setDetail} /> : null}
           {view && tab === "settings" ? <Settings view={view} name={name} api={api} childId={childId} mine={mine} busy={busy} run={run} onPermission={() => { setSheet("permission"); }} guardianLabel={guardianLabel} onSwitchGuardian={onSwitchGuardian} onConnectChild={onConnectChild} family={family} me={me} onWriteRules={writeRules} onAgree={(fam) => void run("agree", async () => { setFamily((await api.agreeToAgreement(fam.familyId, fam.version)).family); return "You agreed to your family's rules"; })} /> : null}
         </main>
@@ -223,7 +227,7 @@ function Panel({ colour, art, title, line, done, total, height }: { colour: stri
   );
 }
 
-function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges }) {
+function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, boostsOn }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; boostsOn: boolean }) {
   // Reading the child's own account (the one money is sent to): money landing is spotted, nobody needs to confirm.
   const reading = view.bank?.status === "active" && !!view.bank.balance && view.bank.matchesAccount !== false;
   const due = (view.pledges ?? []).filter((p) => p.status === "due");
@@ -298,6 +302,8 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
       ) : null}
 
       <ChallengeCalls ch={ch} />
+
+      <BoostsDue api={api} childId={childId} name={name} busy={busy} run={run} afterSend={afterSend} on={boostsOn} />
 
       {due.map((p) => {
         const c = capOf(p); const tot = c.progress?.total ?? 0;
@@ -448,7 +454,7 @@ function CopyRow({ label, value, copy }: { label: string; value: string; copy: s
 
 /* ───────────── Money ───────────── */
 
-function Money({ view, name, colour, total, how, paused, flying, onSend, onPocket }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; paused: boolean; flying: number; onSend: () => void; onPocket: () => void }) {
+function Money({ view, name, colour, total, how, paused, flying, onSend, onPocket, grow }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; paused: boolean; flying: number; onSend: () => void; onPocket: () => void; grow: { api: MoneyApi; childId: string; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; boostsOn: boolean; giftsOn: boolean } }) {
   const a = view.allowance ?? null;
   const pays = [...(view.payments ?? [])];
   const jars = [{ id: "spend", name: "Spend", balance: view.account?.balance ?? 0, target: undefined as number | undefined }, ...(view.jars ?? []).map((j) => ({ id: j.id, name: j.name, balance: j.balance, target: j.target }))];
@@ -485,6 +491,8 @@ function Money({ view, name, colour, total, how, paused, flying, onSend, onPocke
         <div className="pa-lrow" style={{ padding: 0, border: 0 }}><div className="ic" style={{ background: "#FFC800" }}><img src={ART.coins} alt="" /></div></div>
         <div className="pa-grow"><b className="din" style={{ fontSize: 16 }}>Pocket money</b><div className="pa-muted">{a ? <Txt s={`${aed(a.amount)} ${allowanceWhen(a)}${how === "auto" ? ", sent automatically" : ", you send it"}`} /> : "Not set yet"}</div></div>
         <button type="button" className="pa-btn ghost small" onClick={onPocket}>{a ? "Change" : "Set up"}</button></div></div>
+      <GrowCard api={grow.api} childId={grow.childId} name={name} jars={jars} busy={grow.busy} run={grow.run} on={grow.boostsOn} />
+      <EidiyaCard api={grow.api} childId={grow.childId} name={name} busy={grow.busy} run={grow.run} on={grow.giftsOn} />
       <div className="pa-card">
         <div className="pa-h2" style={{ marginBottom: 4 }}>Payments</div>
         {pays.map((p) => <PayRow key={p.id} p={p} name={name} />)}

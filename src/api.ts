@@ -202,6 +202,17 @@ export class ApiError extends Error {
 
 export interface Identity { headers(): Promise<Record<string, string>> }
 
+/** Family interest and goal matching (Money service boosts): Suited works it out, the parent pays it. simulated: lean-sim. */
+export interface FamilyInterest { ratePct: number; capPerMonth: number; jarIds: string[]; paused: boolean; fromMonth: string; setBy: string; setAt: string }
+export interface GoalMatch { id: string; jarId: string; kind: "ratio" | "bonus"; add: number; per?: number; cap: number; active: boolean; words: string }
+export interface BoostDue { id: string; kind: "interest" | "match"; amount: number; line: string; month?: string; base?: number; matchId?: string; jarId?: string; status: "due" | "paid" | "skipped"; at: string; paymentId?: string }
+export interface BoostsView { interest: FamilyInterest | null; matches: GoalMatch[]; due: BoostDue[]; paid: BoostDue[]; earned: { interest: number; match: number } }
+/** Eidiya links: a relative pays the child once from their own bank. available false: the provider has none yet. */
+export interface ReceivedGift { id: string; at: string; amount: number; currency: string; fromName: string; note?: string; status: "pending" | "confirmed" | "failed" }
+export interface GiftLink { id: string; paymentUrl: string; occasion: string; suggestedAmount?: number; maxAmount: number; expiresAt: string; createdAt: string; status: "open" | "closed" | "expired"; received: ReceivedGift[]; total: number }
+export interface GiftsView { available: boolean; occasions: string[]; links: GiftLink[]; simulated?: boolean }
+export type Simulated = { simulated?: boolean };
+
 export class MoneyApi {
   constructor(private readonly base: string, private readonly identity: Identity) {}
 
@@ -466,4 +477,18 @@ export class MoneyApi {
   cancelChallenge(childId: string, challengeId: string, note?: string): Promise<{ challenge: TopicChallenge }> {
     return this.challengeStep(childId, challengeId, "cancel", note ? { note } : {});
   }
+  // ── family interest and goal matching ──
+  boosts(childId: string): Promise<{ boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts`); }
+  setInterest(childId: string, s: { ratePct: number; capPerMonth: number; jarIds?: string[]; paused?: boolean }): Promise<{ boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts/interest`, { method: "PUT", body: JSON.stringify(s) }); }
+  stopInterest(childId: string): Promise<{ boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts/interest`, { method: "DELETE" }); }
+  addMatch(childId: string, m: { jarId: string; kind: "ratio" | "bonus"; add: number; per?: number; cap: number }): Promise<{ boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts/matches`, { method: "POST", body: JSON.stringify(m) }); }
+  stopMatch(childId: string, matchId: string): Promise<{ boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts/matches/${encodeURIComponent(matchId)}`, { method: "DELETE" }); }
+  /** The parent confirms and pays one: a normal payment (parent-pays: due, sent from their banking app). */
+  payBoost(childId: string, dueId: string): Promise<{ due: BoostDue; payment: Payment; boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts/due/${encodeURIComponent(dueId)}/pay`, { method: "POST", body: "{}" }); }
+  skipBoost(childId: string, dueId: string): Promise<{ boosts: BoostsView } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/boosts/due/${encodeURIComponent(dueId)}/skip`, { method: "POST", body: "{}" }); }
+
+  // ── Eidiya links ──
+  gifts(childId: string): Promise<GiftsView> { return this.call(`/children/${encodeURIComponent(childId)}/gifts`); }
+  createGiftLink(childId: string, o: { occasion: string; suggestedAmount?: number; maxAmount?: number; days?: number }): Promise<{ link: GiftLink } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/gifts`, { method: "POST", body: JSON.stringify(o) }); }
+  closeGiftLink(childId: string, linkId: string): Promise<{ link: GiftLink } & Simulated> { return this.call(`/children/${encodeURIComponent(childId)}/gifts/${encodeURIComponent(linkId)}/close`, { method: "POST", body: "{}" }); }
 }

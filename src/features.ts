@@ -28,6 +28,8 @@ export const FEATURE_VITE = {
   advancedComingSoon: "VITE_ADVANCED_COMING_SOON",
   monthlyReport: "VITE_MONTHLY_REPORT",
   tonightsChat: "VITE_TONIGHTS_CHAT",
+  familyInterest: "VITE_FAMILY_INTEREST",
+  eidiyaLinks: "VITE_EIDIYA_LINKS",
 } as const;
 
 export type FeatureName = keyof typeof FEATURE_VITE;
