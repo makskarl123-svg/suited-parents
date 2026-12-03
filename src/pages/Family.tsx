@@ -80,7 +80,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   // "This goes into Omar's December report" on a finished challenge opens that month's report.
   useEffect(() => {
     if (!reportOn) return;
-    const open = (e: Event): void => { const m = (e as CustomEvent<{ month?: string }>).detail?.month; setReport({ month: m ?? "latest", start: "summary" }); };
+    const open = (e: Event): void => { const m = (e as CustomEvent<{ month?: string }>).detail.month; setReport({ month: m ?? "latest", start: "summary" }); };
     window.addEventListener("suited:open-report", open);
     return () => { window.removeEventListener("suited:open-report", open); };
   }, [reportOn]);
