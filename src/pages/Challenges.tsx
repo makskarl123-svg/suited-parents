@@ -17,9 +17,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge, VoiceNote } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { refer, type Refer } from "../pronoun";
+import { useFeature } from "../features";
 import "../challenges.css";
-
-export const CHALLENGES_ON = ((import.meta.env["VITE_MONEY_CHALLENGES"] ?? import.meta.env["VITE_TOPIC_CHALLENGES"]) as string | undefined) === "on";
 
 const FRANK = "/family/frank.webp";
 const BAG = "/money/art/bag.webp";
@@ -101,6 +100,8 @@ type ChallengeSheet = { kind: "sent"; id: string } | { kind: "till"; id: string 
 type Banner = { id: string; title: string; sub: string };
 
 export interface Challenges {
+  /** The moneyChallenges feature is on for this parent. */
+  on: boolean;
   /** Flag on and the Money service has challenges for this child's grade. */
   available: boolean;
   api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null;
@@ -134,6 +135,8 @@ export interface Challenges {
 
 /** Everything challenge-shaped for one child. Calls nothing while the flag is off. */
 export function useChallenges({ api, childId, name, colour, view, say, reload }: { api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null; say: (m: string) => void; reload: () => Promise<void> }): Challenges {
+  // The moneyChallenges feature (features.ts: the tester ring, UAE families only; VITE_MONEY_CHALLENGES=on forces it).
+  const on = useFeature("moneyChallenges");
   const [data, setData] = useState<ChallengesView | null>(null);
   const [goals, setGoals] = useState<Goals | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -167,7 +170,7 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
   }, []);
 
   const refresh = useCallback(async (): Promise<void> => {
-    if (!CHALLENGES_ON || !childId) return;
+    if (!on || !childId) return;
     const mine = ++seq.current;
     try {
       const d = await api.challenges(childId);
@@ -182,15 +185,15 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
       // 404: the Money service has no challenges yet. Anything else: stay quiet, the rest of the app works.
       if (mine === seq.current) setData(null);
     }
-  }, [api, childId, notice]);
+  }, [api, childId, notice, on]);
 
   useEffect(() => {
     setData(null); setGoals(null); setJustOn(null); setSheet(null); setBanner(null); statuses.current = new Map();
-    if (!CHALLENGES_ON || !childId) return;
+    if (!on || !childId) return;
     let live = true;
     api.goals(childId).then((g) => { if (live) setGoals(g); }, () => { if (live) setGoals(null); });
     return () => { live = false; };
-  }, [api, childId]);
+  }, [api, childId, on]);
 
   // Every time the family view reloads (after any action, or while money moves), the challenges do too.
   useEffect(() => { if (view) void refresh(); }, [view, refresh]);
@@ -262,13 +265,14 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
   };
 
   return {
-    available: CHALLENGES_ON && !!data?.band,
+    on,
+    available: on && !!data?.band,
     api, childId, name, colour, view, data, goals, suggestion, again, nudges,
     r: refer(name, view?.pronoun),
     dismiss: (key) => { store.set(key, new Date().toISOString()); setDismissTick((n) => n + 1); },
     againKey: (a) => againKey(childId, a),
     nudgeKey,
-    count: CHALLENGES_ON ? count : 0,
+    count: on ? count : 0,
     justOn, busy, sheet, setSheet, banner,
     dismissBanner: () => { setBanner(null); },
     act, turnOn,
@@ -350,7 +354,7 @@ export interface ChallengeCall { key: string; label: string; node: React.ReactNo
  * a "run it again" and a practice nudge wait while a real challenge is still going.
  */
 export function challengeCalls(ch: Challenges, holdOffers = false): ChallengeCall[] {
-  if (!CHALLENGES_ON) return [];
+  if (!ch.on) return [];
   const list = ch.data?.challenges ?? [];
   const going = holdOffers && list.some((c) => isActive(c) && !isPractice(c) && c.id !== ch.justOn);
   const out: ChallengeCall[] = [];
@@ -367,7 +371,7 @@ export function challengeCalls(ch: Challenges, holdOffers = false): ChallengeCal
 
 /** The challenge just turned on, answered (it reads as done, so it is not a decision). */
 export function JustOnCard({ ch }: { ch: Challenges }) {
-  if (!CHALLENGES_ON) return null;
+  if (!ch.on) return null;
   const fresh = (ch.data?.challenges ?? []).find((c) => c.id === ch.justOn && c.status === "on");
   return fresh ? <OnCard ch={ch} c={fresh} /> : null;
 }
@@ -381,7 +385,7 @@ export type ChallengeMoment =
   | { kind: "planning"; task: string };
 
 export function challengeMoment(ch: Challenges): ChallengeMoment | null {
-  if (!CHALLENGES_ON) return null;
+  if (!ch.on) return null;
   const live = (ch.data?.challenges ?? []).filter((c) => isActive(c)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const real = live.filter((c) => !isPractice(c));
   const pick = (st: TopicChallenge["status"][]): TopicChallenge | undefined => real.find((c) => st.includes(c.status));
@@ -402,7 +406,7 @@ export function challengeMoment(ch: Challenges): ChallengeMoment | null {
 
 /** The cards that need the parent, for the Your call section of Today. */
 export function ChallengeCalls({ ch }: { ch: Challenges }) {
-  if (!CHALLENGES_ON) return null;
+  if (!ch.on) return null;
   const list = ch.data?.challenges ?? [];
   const fresh = list.find((c) => c.id === ch.justOn && c.status === "on");
   return (
@@ -701,7 +705,7 @@ function Learning({ ch, c, t }: { ch: Challenges; c: TopicChallenge; t: { domain
 /** What is happening with each challenge, for Today below Your call. */
 export function ChallengeFeed({ ch }: { ch: Challenges }) {
   const [cheered, setCheered] = useState<Set<string>>(() => new Set());
-  if (!CHALLENGES_ON) return null;
+  if (!ch.on) return null;
   // A plan to approve sits in Your call; a practice's plan needs nobody, so it shows here.
   const list = (ch.data?.challenges ?? []).filter((c) => c.status !== "cancelled" && (c.status !== "planned" || isPractice(c)) && c.id !== ch.justOn);
   // Going first (newest first), then the latest finished one (and any cheered just now).
@@ -884,7 +888,7 @@ function VoicePlayer({ ch, c, seconds }: { ch: Challenges; c: TopicChallenge; se
 
 /** The top banner, the sheets after a decision, and the new-challenge flow. Rendered once, at the top of the app. */
 export function ChallengeLayer({ ch }: { ch: Challenges }) {
-  if (!CHALLENGES_ON) return null;
+  if (!ch.on) return null;
   const s = ch.sheet;
   const c = s && s.kind !== "start" ? ch.data?.challenges.find((x) => x.id === s.id) : undefined;
   const close = (): void => { ch.setSheet(null); };

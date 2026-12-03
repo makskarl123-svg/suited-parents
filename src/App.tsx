@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, MoneyApi, type ChildSummary } from "./api";
+import { loadFeatures, setFeatures } from "./features";
 import { AuthProvider, useIdentity } from "./auth";
 import { Family } from "./pages/Family";
 import { Connect, codeFromLink } from "./pages/Connect";
@@ -66,6 +67,8 @@ function Home({ identity, signOut, mode, guardianLabel }: { identity: ReturnType
       if (!live) return;
       setChildren(r.children);
       if (r.children.length === 1 && r.children[0]) setPicked(r.children[0].childId);
+      // The tester ring, once we know who this is (and again after a child connects): off until the service says yes.
+      void loadFeatures(() => api.features());
     }).catch((e: unknown) => {
       if (!live) return;
       if (e instanceof ApiError && e.status === 404) setError("The Money service you are connected to is older than this app. Restart it (npm run sandbox) and reload.");
@@ -73,6 +76,8 @@ function Home({ identity, signOut, mode, guardianLabel }: { identity: ReturnType
     });
     return () => { live = false; };
   }, [api, loads]);
+  // A new identity (sign-out, switch guardian): nothing carries over.
+  useEffect(() => () => { setFeatures({}); }, [api]);
 
   const [focus, setFocus] = useState<string | null>(null);
   const connected = (displayName: string) => { window.history.replaceState(null, "", "/"); setFocus(displayName); setConnecting(false); setLoads((n) => n + 1); };

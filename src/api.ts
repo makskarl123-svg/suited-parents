@@ -230,6 +230,11 @@ export class MoneyApi {
     return this.call("/me/children");
   }
 
+  /** The tester ring: which new features this parent may see (features.ts). */
+  features(): Promise<unknown> {
+    return this.call("/me/features");
+  }
+
   /** The code from the child's screen: whose it is, before agreeing to anything. */
   previewPairing(code: string): Promise<{ displayName: string; grade: number; expiresAt: string }> {
     return this.call("/me/pairing/preview", { method: "POST", body: JSON.stringify({ code }) });

@@ -14,7 +14,7 @@ import { aed, Amt, Dirham, Txt } from "../dirham";
 import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
 import { ChallengeCalls, ChallengeFeed, ChallengeLayer, JustOnCard, challengeCalls, challengeMoment, useChallenges, type ChallengeMoment, type Challenges } from "./Challenges";
 import { RewardPicker } from "./RewardPicker";
-import { MissionPhotos, PHOTOS_ON } from "./MissionPhotos";
+import { MissionPhotos } from "./MissionPhotos";
 import { PronounCard, refer } from "../pronoun";
 import { useFeature } from "../features";
 import { SimulatedNote } from "../simulated";
@@ -135,7 +135,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1)); }
     finally { setBusy(null); }
   };
-  // Topic challenges: inert unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is on.
+  // Topic challenges: inert unless the moneyChallenges feature is on (features.ts).
   const ch = useChallenges({ api, childId, name, colour, view, say, reload: load });
 
   const mine = mandates.filter((m) => m.childIds.includes(childId));
@@ -1121,6 +1121,7 @@ function BankBalance({ view, name, api, childId, busy, run }: { view: Capabiliti
 }
 
 function Settings({ v2 = false, view, name, api, childId, mine, busy, run, onPermission, guardianLabel, onSwitchGuardian, onConnectChild, family, me, onWriteRules, onAgree, onGrade }: { v2?: boolean; view: CapabilitiesView; name: string; api: MoneyApi; childId: string; mine: Mandate[]; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; onPermission: () => void; guardianLabel: string; onSwitchGuardian?: () => void; onConnectChild?: () => void; family: FamilyAgreement | null | undefined; me: string | null; onWriteRules: () => void; onAgree: (f: FamilyAgreement) => void; onGrade: (grade: number) => void }) {
+  const photosOn = useFeature("missionPhotos");
   const [holder, setHolder] = useState(name);
   const [iban, setIban] = useState("");
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
@@ -1147,7 +1148,7 @@ function Settings({ v2 = false, view, name, api, childId, mine, busy, run, onPer
       {family !== undefined ? <Fold {...F} id="rules" tile="#CE82FF" art={ART.padlock} title="Family rules" status={family && family.version > 0 ? `Version ${family.version}` : "Not written yet"}><AgreementCard family={family} me={me} busy={busy === "agree" || busy === "rules"} onWrite={onWriteRules} onAgree={() => { if (family) onAgree(family); }} /></Fold> : null}
       {view.grade ? <Fold {...F} id="grade" tile="#2B70C9" art={ART.metro} title={`${name}'s grade`} status={`Grade ${view.grade.current}`}><GradeEditor name={name} grade={view.grade.current} busy={busy === "grade"} onSet={onGrade} check={false} /></Fold> : null}
       <Fold {...F} id="pronoun" tile="#FF9600" art={ART.headphones} title={`How we talk about ${name}`} status={pronounWords}><PronounCard key={childId} name={name} value={view.pronoun} onSave={async (p) => { await api.setPronoun(childId, p); }} /></Fold>
-      {PHOTOS_ON ? <Fold {...F} id="photos" tile="#1CB0F6" art={ART.key} title={`${name}'s mission photos`} status="Kept privately · you can delete them"><MissionPhotos api={api} childId={childId} name={name} /></Fold> : null}
+      {photosOn ? <Fold {...F} id="photos" tile="#1CB0F6" art={ART.key} title={`${name}'s mission photos`} status="Kept privately · you can delete them"><MissionPhotos api={api} childId={childId} name={name} /></Fold> : null}
       {v2 ? <div className="pa-section"><span>Money</span></div> : null}
       <Fold {...F} id="account" tile="#58CC02" art={ART.vault} title={`${name}'s account`} status={view.payee ? `${view.payee.label} · ending ${view.payee.last4}` : setup?.acceptsAccounts ? "Not added yet" : "You send from your banking app"}>
       <div className="pa-card">
