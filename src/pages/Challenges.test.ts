@@ -5,7 +5,7 @@ import { amountOptions, CHALLENGES_ON, clock, howClose, taskWords, voiceNote } f
 const check = (plannedTotal: number, actualTotal: number, withinPlan: boolean): ChallengeCheck => ({ lines: [], plannedTotal, actualTotal, variance: Math.round((actualTotal - plannedTotal) * 100) / 100, withinPlan, notes: [], source: "receipt", at: "2026-12-02T10:00:00Z" });
 
 describe("topic challenges", () => {
-  it("is off unless VITE_TOPIC_CHALLENGES is exactly on", () => {
+  it("is off unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is exactly on", () => {
     expect(CHALLENGES_ON).toBe(false);
   });
 

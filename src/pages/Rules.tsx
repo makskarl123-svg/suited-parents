@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ChildSummary, FamilyAgreement, MoneyApi, Rule, RuleTemplate, RuleType } from "../api";
 import { Amt, Dirham, Txt, aed } from "../dirham";
 
-const ORDER: RuleType[] = ["pocketMoney", "funBudget", "bigPurchaseWait", "parentsCover", "earningExtra", "saving", "giving", "custom"];
+const ORDER: RuleType[] = ["pocketMoney", "funBudget", "bigPurchaseWait", "parentsCover", "earningExtra", "saving", "giving", "leftover", "custom"];
 /** Each rule keeps one art tile and one colour wherever it appears. */
 export const RULE_LOOK: Record<RuleType, { art: string; colour: string }> = {
   pocketMoney: { art: "/money/art/coin-stack.webp", colour: "#58CC02" },
@@ -20,7 +20,14 @@ export const RULE_LOOK: Record<RuleType, { art: string; colour: string }> = {
   saving: { art: "/money/art/jar-coins.webp", colour: "#FFC800" },
   giving: { art: "/money/art/gift.webp", colour: "#FF4B4B" },
   custom: { art: "/money/art/key.webp", colour: "#8E9992" },
+  leftover: { art: "/money/art/bag.webp", colour: "#1899D6" },
 };
+/** Change left from a challenge, in the parent's words. Order: the default first. */
+export const LEFTOVER_CHOICES: { v: "keep" | "save" | "return"; label: string; helper: string }[] = [
+  { v: "keep", label: "Keep it", helper: "It becomes their reward money" },
+  { v: "save", label: "Save it", helper: "Into a savings jar" },
+  { v: "return", label: "Give it back", helper: "Back to the grown-up who paid" },
+];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const COVER_IDEAS = ["School things and transport", "Clothes and essentials", "Birthday presents for friends"];
 const EARN_IDEAS = ["Learning rewards and family jobs", "Learning rewards only", "Family jobs, agreed in advance"];
@@ -35,17 +42,19 @@ interface Draft {
   cover: string; earning: string; saving: string;
   giving: { percent: number | null; text: string };
   custom: { title: string; text: string };
+  leftover: "keep" | "save" | "return";
   months: number;
 }
 
 const blank = (kids: ChildSummary[]): Draft => ({
-  on: { pocketMoney: true, funBudget: true, bigPurchaseWait: true, parentsCover: false, earningExtra: true, saving: false, giving: false, custom: false },
+  on: { pocketMoney: true, funBudget: true, bigPurchaseWait: true, parentsCover: false, earningExtra: true, saving: false, giving: false, custom: false, leftover: false },
   pocket: { split: false, amount: 50, per: Object.fromEntries(kids.map((k) => [k.childId, 50])), cadence: "weekly", day: 0 },
   fun: { split: false, amount: 100, per: Object.fromEntries(kids.map((k) => [k.childId, 100])), },
   wait: { over: 100, hours: 48 },
   cover: COVER_IDEAS[0] ?? "", earning: EARN_IDEAS[0] ?? "", saving: SAVE_IDEAS[0] ?? "",
   giving: { percent: 10, text: GIVE_IDEAS[0] ?? "" },
   custom: { title: "", text: "" },
+  leftover: "keep",
   months: 3,
 });
 
@@ -75,6 +84,7 @@ function fromAgreement(a: FamilyAgreement, kids: ChildSummary[]): Draft {
     if (r.type === "saving") { d.on.saving = true; d.saving = r.text; }
     if (r.type === "giving") { d.on.giving = true; d.giving = { percent: r.percent ?? null, text: r.text ?? "" }; }
     if (r.type === "custom" && !d.on.custom) { d.on.custom = true; d.custom = { title: r.title, text: r.text }; }
+    if (r.type === "leftover") { d.on.leftover = true; d.leftover = r.choice; }
   }
   return d;
 }
@@ -99,6 +109,7 @@ function toRules(d: Draft, kids: ChildSummary[]): Rule[] {
     if (t === "saving") out.push({ type: "saving", text: d.saving.trim() });
     if (t === "giving") out.push({ type: "giving", ...(d.giving.percent ? { percent: d.giving.percent } : {}), ...(d.giving.text.trim() ? { text: d.giving.text.trim() } : {}) });
     if (t === "custom") out.push({ type: "custom", title: d.custom.title.trim(), text: d.custom.text.trim() });
+    if (t === "leftover") out.push({ type: "leftover", choice: d.leftover });
   }
   return out;
 }
@@ -112,6 +123,7 @@ function sentence(r: Rule): string {
     case "bigPurchaseWait": return `Wait ${r.hours === 24 ? "a day" : r.hours % 24 === 0 ? `${r.hours / 24} days` : `${r.hours} hours`} before buying anything over ${aed(r.overAmount)}`;
     case "giving": return r.percent !== undefined ? `Give ${r.percent}% of what we get${r.text ? `: ${r.text}` : ""}` : (r.text ?? "");
     case "custom": return r.text;
+    case "leftover": return r.choice === "keep" ? "Change left from a challenge is yours to keep" : r.choice === "save" ? "Change left from a challenge goes into savings" : "Change left from a challenge goes back to the grown-up who paid";
     default: return r.text;
   }
 }
@@ -271,6 +283,13 @@ export function RulesBuilder({ api, kids, family, onClose, onSaved }: { api: Mon
           <div className="pa-card"><RuleHead type="giving" title={titleOf("giving")} helper="A little for others, every time." />
             <div className="pa-amounts" style={{ marginTop: 12 }} role="group" aria-label="How much to give">{[5, 10, 20].map((p) => <button key={p} type="button" className="pa-amt" aria-pressed={d.giving.percent === p} onClick={() => { set({ giving: { ...d.giving, percent: p } }); }}>{p}%</button>)}<button type="button" className="pa-amt" aria-pressed={d.giving.percent === null} onClick={() => { set({ giving: { ...d.giving, percent: null } }); }}>No set amount</button></div>
             <div className="pa-field"><input aria-label="What for" maxLength={200} value={d.giving.text} onChange={(e) => { set({ giving: { ...d.giving, text: e.target.value } }); }} placeholder="for causes we care about" /></div><Ideas ideas={GIVE_IDEAS} onPick={(s) => { set({ giving: { ...d.giving, text: s } }); }} /></div>
+        ) : null}
+        {d.on.leftover ? (
+          <div className="pa-card"><RuleHead type="leftover" title={titleOf("leftover")} helper="Change left from a challenge's task money. Decide once; every challenge follows it." />
+            <div className="pa-leftover" role="radiogroup" aria-label="Change left from a challenge">{LEFTOVER_CHOICES.map((c) => (
+              <button key={c.v} type="button" role="radio" aria-checked={d.leftover === c.v} onClick={() => { set({ leftover: c.v }); }}><b>{c.label}</b><small>{c.helper}</small></button>
+            ))}</div>
+            <p className="pa-small" style={{ margin: "12px 4px 0" }}>You can still choose differently when you turn a challenge on.</p></div>
         ) : null}
         {d.on.custom ? (
           <div className="pa-card"><RuleHead type="custom" title={titleOf("custom")} helper="Anything else your family wants to agree." />

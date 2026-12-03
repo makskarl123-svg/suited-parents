@@ -355,6 +355,28 @@
 .pa-cheercard b { font-size: 18px; display: block; }
 .pa-cheercard p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); line-height: 1.45; }
 .pa-heartline { display: inline-flex; align-items: center; gap: 8px; color: #C01D44; font-size: 26px; }
+/* Leftover money (Family Rules): one choice from three, each with a line of help. */
+.pa-leftover { display: grid; gap: 8px; margin-top: 14px; }
+.pa-leftover button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 13px 16px; border-radius: 16px; background: var(--surface); text-align: left; box-shadow: inset 0 0 0 1.5px var(--line); }
+.pa-leftover button b { font-weight: 800; font-size: 15px; color: var(--ink); }
+.pa-leftover button small { font-weight: 600; font-size: 13px; color: var(--ink-3); text-align: right; }
+.pa-leftover button[aria-checked="true"] { background: var(--ink); box-shadow: none; }
+.pa-leftover button[aria-checked="true"] b { color: #fff; }
+.pa-leftover button[aria-checked="true"] small { color: #C9D3CC; }
+/* Monthly pocket money: the 28 dates every month has. */
+.pa-dates { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+.pa-dates button { height: 38px; border-radius: 12px; background: var(--wash, #F2F5F2); font-weight: 800; font-size: 14px; color: var(--ink-2); }
+.pa-dates button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+/* "How should we refer to …?" */
+.pa-pronoun { flex-wrap: wrap; overflow: visible; padding-top: 12px; }
+.pa-pronoun button { background: var(--wash, #F2F5F2); }
+/* Mission photos, kept for the year in review. */
+.pa-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.pa-photos .ph { display: block; text-align: left; border-radius: 14px; overflow: hidden; background: var(--wash, #F2F5F2); }
+.pa-photos .ph img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.pa-photos .ph span { display: block; padding: 5px 7px 6px; font-size: 11px; font-weight: 800; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-photo-big { display: block; width: 100%; max-height: 52vh; object-fit: contain; border-radius: 18px; background: var(--wash, #F2F5F2); }
+.pa-warnbox { background: #FFF4F4; box-shadow: inset 0 0 0 1.5px #F3C7C7; }
 @media (prefers-reduced-motion: reduce) { .pa *, .pa *::before, .pa *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* "Waiting on Lean: this step is simulated" (src/simulated.tsx). A quiet line wherever a simulated step completes. */
