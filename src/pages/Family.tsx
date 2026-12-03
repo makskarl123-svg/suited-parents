@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ApiError, type AllowanceSchedule, type BankApproval, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
+import { ApiError, type AllowanceSchedule, type BankApproval, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type GradeNotice, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
 import { ChallengeCalls, ChallengeFeed, ChallengeLayer, JustOnCard, challengeCalls, challengeMoment, useChallenges, type ChallengeMoment, type Challenges } from "./Challenges";
@@ -224,6 +224,23 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
 
 /** The child's account is the first step whenever the payments side can take one and none is added yet. */
 const needsAccount = (v: CapabilitiesView): boolean => !!v.setup?.acceptsAccounts && !v.payee;
+/**
+ * One calm line after a move down a grade. Into Grades 1-3 there is no card, so the card features are off; down within
+ * Grades 4-7 nothing earned is taken away. Stays on Today until the parent taps Got it.
+ */
+function GradeNoticeCard({ notice, name, busy, onSeen }: { notice: GradeNotice; name: string; busy: boolean; onSeen: () => void }) {
+  return (
+    <article className="pa-post">
+      <Seen name={name} child={false} when={day(notice.at)} />
+      <div className="pa-say">{name} is in <em>Grade {notice.to}</em> now</div>
+      <div className="pa-why">{notice.kind === "noCard"
+        ? `There's no card in Grades 1 to 3, so ${name}'s card features are off for now. What ${name} has earned is kept for later.`
+        : `Everything ${name} earned in Grade ${notice.from} stays on, and new rewards follow Grade ${notice.to}.`}</div>
+      <div className="pa-acts"><button type="button" className="pa-btn ghost" disabled={busy} onClick={onSeen}>Got it</button></div>
+    </article>
+  );
+}
+
 /** Asked once: until a parent has said the grade is right (or changed it). A Money service too old to say asks nothing. */
 const needsGradeCheck = (v: CapabilitiesView): boolean => !!v.grade && !v.grade.confirmedByParentAt;
 const GRADES = [1, 2, 3, 4, 5, 6, 7];
@@ -309,11 +326,14 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
   const weekAgo = Date.now() - 7 * 86_400_000;
   const inThisWeek = (view.payments ?? []).filter((p) => p.status === "confirmed" && new Date(p.createdAt).getTime() > weekAgo).reduce((s, p) => s + p.amount, 0);
   const saved = (view.jars ?? []).reduce((s, j) => s + j.balance, 0);
-  const lessons = view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
+  // Every lesson finished (the Money service counts what the learning API reported). Gate progress is only the fallback for an
+  // older service: it misses lessons outside a gate and is always 0 in Grades 1-3.
+  const lessons = view.lessonsCompleted ?? view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
   const open = (view.pledges ?? []).filter((p) => p.status === "open");
   const setupStep = needsAccount(view);
   const gradeCheck = needsGradeCheck(view);
-  const count = (setupStep ? 1 : 0) + (gradeCheck ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0) + ch.count;
+  const gradeNotice = view.grade?.notice ?? null;
+  const count = (setupStep ? 1 : 0) + (gradeCheck ? 1 : 0) + (gradeNotice ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0) + ch.count;
   const rulesStep = family !== undefined && (!family || family.version === 0) && !setupStep;
   // A challenge just turned on reads as done, unless another card is still waiting here.
   const justOn = !!ch.justOn && !rulesStep;
@@ -363,6 +383,8 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
       ) : null}
 
       {gradeCheck && view.grade ? <GradeEditor name={name} grade={view.grade.current} busy={busy === "grade"} onSet={onGrade} check /> : null}
+
+      {gradeNotice ? <GradeNoticeCard notice={gradeNotice} name={name} busy={busy === "grade-notice"} onSeen={() => void run("grade-notice", async () => { await api.seeGradeNotice(childId); })} /> : null}
 
       {pending ? (
         <article className="pa-post">
@@ -555,7 +577,7 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
   const weekAgo = Date.now() - 7 * 86_400_000;
   const inThisWeek = (view.payments ?? []).filter((p) => p.status === "confirmed" && new Date(p.createdAt).getTime() > weekAgo).reduce((s, p) => s + p.amount, 0);
   const saved = (view.jars ?? []).reduce((s, j) => s + j.balance, 0);
-  const lessons = view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
+  const lessons = view.lessonsCompleted ?? view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
   const open = (view.pledges ?? []).filter((p) => p.status === "open");
   const capOf = (p: Pledge): Progressed => progressed(view, p);
   const chv: Challenges = { ...ch, compact: true };
@@ -648,6 +670,7 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
       </div>
 
       <JustOnCard ch={chv} />
+      {view.grade?.notice ? <GradeNoticeCard notice={view.grade.notice} name={name} busy={busy === "grade-notice"} onSeen={() => void run("grade-notice", async () => { await api.seeGradeNotice(childId); })} /> : null}
       <ChallengeFeed ch={chv} />
 
       {current ? (

@@ -111,10 +111,16 @@ export interface Mandate { id: string; guardianId: string; childIds: string[]; p
  * The child's grade on the Money side. setBy: who changed it last (a parent here, or the learning API for a school or
  * onboarding). confirmedByParentAt: null until a parent has said the grade is right; the app asks once. Absent from older services.
  */
-export interface GradeView { current: number; setBy: "parent" | "api"; changedAt: string | null; confirmedByParentAt: string | null }
+export interface GradeView { current: number; setBy: "parent" | "api"; changedAt: string | null; confirmedByParentAt: string | null; notice?: GradeNotice | null }
+/**
+ * A move down a grade, until a guardian has read it. noCard: into Grades 1-3, where there is no card, so every card
+ * capability was switched off. down: down within Grades 4-7; everything earned stays earned.
+ */
+export interface GradeNotice { kind: "noCard" | "down"; from: number; to: number; at: string; switchedOff: string[]; seenAt: string | null }
 export interface GradeChange { childId: string; grade: number; gradeSet: string; changed: boolean; gradeInfo: GradeView }
 
-export interface CapabilitiesView { childId: string; gateSet: string; displayName?: string; pronoun?: Pronoun | null; grade?: GradeView; capabilities: CapabilityView[]; account?: AccountView | null; requests?: TopUpRequest[]; allowance?: Allowance | null; pledges?: Pledge[]; card?: { frozen: boolean } | null; consent?: { givenAt: string; byGuardianId: string; withdrawnAt: string | null } | null; jars?: Jar[]; fund?: FundView | null; payments?: Payment[]; payee?: Payee | null; bank?: BankView | null; setup?: PaymentSetup }
+/** lessonsCompleted: every lesson the child has finished, from the learning API's reports. Absent from older Money services. */
+export interface CapabilitiesView { childId: string; gateSet: string; lessonsCompleted?: number; displayName?: string; pronoun?: Pronoun | null; grade?: GradeView; capabilities: CapabilityView[]; account?: AccountView | null; requests?: TopUpRequest[]; allowance?: Allowance | null; pledges?: Pledge[]; card?: { frozen: boolean } | null; consent?: { givenAt: string; byGuardianId: string; withdrawnAt: string | null } | null; jars?: Jar[]; fund?: FundView | null; payments?: Payment[]; payee?: Payee | null; bank?: BankView | null; setup?: PaymentSetup }
 
 /** The child's real balance, read from their bank with the account holder's read-only permission. */
 /** matchesAccount false: the account shared at the bank is not the child's account that money is sent to. */
@@ -373,6 +379,11 @@ export class MoneyApi {
   /** Change the child's grade, or post the current one to confirm it. 409 when that grade's rewards aren't ready yet. */
   setGrade(childId: string, grade: number): Promise<GradeChange> {
     return this.call(`/children/${encodeURIComponent(childId)}/grade`, { method: "POST", body: JSON.stringify({ grade }) });
+  }
+
+  /** The parent has read the "moved down a grade" line. */
+  seeGradeNotice(childId: string): Promise<{ childId: string; grade: GradeView }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/grade/notice/seen`, { method: "POST", body: "{}" });
   }
 
   /** A reward for finishing a thread or a whole subject. */
