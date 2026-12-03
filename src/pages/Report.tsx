@@ -181,7 +181,7 @@ function body(r: MonthlyReport, d: ReportSection, w: { he: string; him: string; 
       {r.learning.skills.length ? (
         <section className="sec"><div className="sub3 first">Skills {w.he} showed</div>
           {r.learning.skills.map((s) => <div className="sk" key={s.title}><b>{s.title}</b><div className="ev">{s.kind === "explain" ? I.quote("#A0AAA3") : s.kind === "quiz" ? I.chat("#A0AAA3") : s.kind === "challenge" ? I.receipt("#A0AAA3") : I.star("#A0AAA3", 18)}<span>{s.evidence}</span></div></div>)}
-          <div className="prov">{I.doc} From {w.his} {r.learning.lessons} lessons{r.learning.answers ? ` and ${r.learning.answers} answers` : ""} this month.</div>
+          <div className="prov">{I.doc} From {w.his} {plural(r.learning.lessons, "lesson")}{r.learning.answers ? ` and ${plural(r.learning.answers, "answer")}` : ""} this month.</div>
         </section>
       ) : null}
     </>
