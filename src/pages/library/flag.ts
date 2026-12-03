@@ -1,11 +1,16 @@
 /**
- * The one gate for the Challenge Library in the parent app. Off unless
- * VITE_CHALLENGE_LIBRARY is exactly "on". With it off nothing from the library
- * renders and no library call is made. Everything reads it through
- * `libraryOn()`, so it can later be swapped for a runtime useFeature hook here.
+ * The Challenge Library's gate in the parent app: the tester-ring flag
+ * "challengeLibrary" (FLAGS.md, src/features.ts). False while loading or failing.
+ * A hook: call it at the top of a component, before any early return, and pass
+ * the boolean down to anything that isn't a component.
  */
-export const LIBRARY_ON = (import.meta.env["VITE_CHALLENGE_LIBRARY"] as string | undefined) === "on";
+import { useFeature } from "../../features";
 
-export function libraryOn(): boolean {
-  return LIBRARY_ON;
+export function useLibraryOn(): boolean {
+  return useFeature("challengeLibrary");
+}
+
+/** The running library challenges reuse the topic challenge cards, which sit behind "moneyChallenges". */
+export function useChallengeCardsOn(): boolean {
+  return useFeature("moneyChallenges");
 }

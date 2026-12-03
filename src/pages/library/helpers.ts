@@ -175,6 +175,11 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** A custom challenge can be sent: a title, what they do, and an amount above nothing. The band is the service's call. */
 export const customReady = (title: string, does: string, amount: number | null): boolean => !!title.trim() && !!does.trim() && amount !== null && amount > 0;
 
+/** True when any of these payment refs, or the family's payment it points to, says the step is simulated (Lane H's lean-sim). */
+export function simulated(payments: readonly { id: string; simulated?: boolean }[] | undefined, refs: readonly ({ paymentId?: string; simulated?: boolean } | undefined)[]): boolean {
+  return refs.some((r) => !!r && (r.simulated === true || (!!r.paymentId && !!payments?.some((p) => p.id === r.paymentId && p.simulated === true))));
+}
+
 /** Digits and one decimal point, two places at most: what an amount box keeps of what was typed. */
 export function amountText(raw: string): { text: string; value: number | null } {
   const text = raw.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1").replace(/(\.\d{2})\d+$/, "$1").slice(0, 8);

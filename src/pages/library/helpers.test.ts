@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryEntry, MoneyStory, PlanLine, TopicChallenge } from "../../api";
-import { LIBRARY_ON, libraryOn } from "./flag";
-import { amountChoices, amountText, assignWords, bandOrder, compared, customChoices, customReady, defaultPayMode, filterEntries, gapBars, gapClass, gapHeadline, goalSplit, guestsOf, isFestival, isoDaysOn, libraryOwns, matchWords, partyRows, partyTracker, stateChip } from "./helpers";
-import { simulated } from "./sim";
+import { amountChoices, amountText, assignWords, bandOrder, compared, customChoices, customReady, defaultPayMode, filterEntries, gapBars, gapClass, gapHeadline, goalSplit, guestsOf, isFestival, isoDaysOn, libraryOwns, simulated, matchWords, partyRows, partyTracker, stateChip } from "./helpers";
 
 const entry = (o: Partial<LibraryEntry>): LibraryEntry => ({
   id: "x", kind: "life", title: "X", icon: "gift", ladder: "celebrate", ladderName: "Celebrations", level: 2, levelLabel: "Level 2", bands: ["g67"], fits: true,
@@ -22,13 +20,6 @@ const plan: PlanLine[] = [
   { part: "food", item: "Pizza", price: 12, qty: 8 },
   { part: "cake", item: "Bakery cake", price: 85, qty: 1 },
 ];
-
-describe("the library gate", () => {
-  it("is off unless VITE_CHALLENGE_LIBRARY is exactly on", () => {
-    expect(LIBRARY_ON).toBe(false);
-    expect(libraryOn()).toBe(false);
-  });
-});
 
 describe("amounts", () => {
   it("offers the low end, the middle and the high end of a recommendation", () => {

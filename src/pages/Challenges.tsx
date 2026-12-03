@@ -17,9 +17,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge, VoiceNote } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { refer, type Refer } from "../pronoun";
-import { libraryOn } from "./library/flag";
-import { compared, KIND_COLOUR, libraryOwns } from "./library/helpers";
-import { SimNote, simulated } from "./library/sim";
+import { compared, KIND_COLOUR, libraryOwns, simulated } from "./library/helpers";
+import { SimulatedNote } from "../simulated";
 import "../challenges.css";
 
 export const CHALLENGES_ON = ((import.meta.env["VITE_MONEY_CHALLENGES"] ?? import.meta.env["VITE_TOPIC_CHALLENGES"]) as string | undefined) === "on";
@@ -149,7 +148,7 @@ export interface Challenges {
 }
 
 /** Everything challenge-shaped for one child. Calls nothing while the flag is off. */
-export function useChallenges({ api, childId, name, colour, view, say, reload }: { api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null; say: (m: string) => void; reload: () => Promise<void> }): Challenges {
+export function useChallenges({ api, childId, name, colour, view, say, reload, library = false }: { api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null; say: (m: string) => void; reload: () => Promise<void>; /** The Challenge Library flag (useLibraryOn): library challenges come too. */ library?: boolean }): Challenges {
   const [data, setData] = useState<ChallengesView | null>(null);
   const [goals, setGoals] = useState<Goals | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -187,7 +186,7 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
     const mine = ++seq.current;
     try {
       // With the Challenge Library on, library challenges come too (they run on these same cards).
-      const d = await api.challenges(childId, libraryOn());
+      const d = await api.challenges(childId, library);
       if (mine !== seq.current) return;
       // A step the child or the bank took since the last look: the payments and balance change with it.
       const moved = d.challenges.some((c) => { const b = statuses.current.get(c.id); return b !== undefined && b !== c.status; });
@@ -199,7 +198,7 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
       // 404: the Money service has no challenges yet. Anything else: stay quiet, the rest of the app works.
       if (mine === seq.current) setData(null);
     }
-  }, [api, childId, notice]);
+  }, [api, childId, notice, library]);
 
   useEffect(() => {
     setData(null); setGoals(null); setJustOn(null); setSheet(null); setBanner(null); statuses.current = new Map();
@@ -505,7 +504,7 @@ function ApproveCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
           <div className="pa-lr tot"><span>{ch.name}'s plan</span><b><Amt n={plan.total} /></b></div>
         </div>
         {spotted ? <div className="pa-legend"><i className="pa-spot" />Prices {ch.name} spotted</div> : null}
-        {libraryOn() && compared(plan.lines).length ? <div className="pa-legend" style={c.kind ? { color: KIND_COLOUR[c.kind].ink } : undefined}>{cap(ch.r.they)} compared: {compared(plan.lines).map((x, i) => <span key={i}>{i ? " · " : ""}{x.other} <Amt n={x.otherCost} /> or {x.chose} <Amt n={x.choseCost} /></span>)}</div> : null}
+        {compared(plan.lines).length ? <div className="pa-legend" style={c.kind ? { color: KIND_COLOUR[c.kind].ink } : undefined}>{cap(ch.r.they)} compared: {compared(plan.lines).map((x, i) => <span key={i}>{i ? " · " : ""}{x.other} <Amt n={x.otherCost} /> or {x.chose} <Amt n={x.choseCost} /></span>)}</div> : null}
       </div>
       {amts ? (
         <>
@@ -628,7 +627,7 @@ function Tracker({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
           <Seen name={ch.name} child when={whenOf(c.approval?.at)} end={<span className="pa-chip ok">Arrived</span>} />
           <div className="pa-say">You <em>sent</em> {ch.name} <Amt n={sent} /> <em>for</em> {w.the}</div>
           <div style={{ marginTop: 8 }}><span className="pa-chip task">Task money</span></div>
-          <SimNote on={simulated(ch.view?.payments, [c.payment])} />
+          {simulated(ch.view?.payments, [c.payment]) ? <div style={{ marginTop: 8 }}><SimulatedNote /></div> : null}
         </div>
       ) : null}
     </>
@@ -894,7 +893,6 @@ function SentSheet({ ch, c, onClose }: { ch: Challenges; c: TopicChallenge; onCl
         <div className="end"><i style={{ background: ch.colour }}><span className="din" style={{ color: "#fff", fontWeight: 700, fontSize: 20 }}>{ch.name.slice(0, 1).toUpperCase()}</span></i>{ch.name}'s account</div>
       </div>
       {done ? <div className="pa-sentok"><i><Tick s={15} w={3.6} /></i><span><Amt n={amount} /> sent to {ch.name}'s own account</span></div> : <div className="pa-muted c">Sending…</div>}
-      <SimNote on={simulated(ch.view?.payments, [c.payment])} />
       <div className="c" style={{ marginTop: 10 }}><span className="pa-chip task">Task money · for {w.the}</span></div>
       <button type="button" className="pa-btn block" style={{ marginTop: 16 }} disabled={!done} onClick={onClose}>Done</button>
     </Sheet>

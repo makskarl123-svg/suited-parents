@@ -18,11 +18,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CapabilitiesView, LibraryAssign, LibraryCustom, LibraryEntry, LibraryKind, LibraryView, MoneyApi, MoneyStory, PartPayment, TopicChallenge } from "../../api";
 import { aed, Amt, Dirham, Txt } from "../../dirham";
 import { refer, type Refer } from "../../pronoun";
-import { CHALLENGES_ON, wordsOf, type Challenges } from "../Challenges";
-import { libraryOn } from "./flag";
-import { amountChoices, amountText, assignWords, BAND_INFO, bandOrder, compared, customChoices, customReady, dayWords, defaultPayMode, filterEntries, FESTIVAL_ROWS, gapBars, gapClass, gapHeadline, goalSplit, guestsOf, isFestival, isGoal, isParty, isoDaysOn, KIND_COLOUR, KIND_FILTERS, libraryOwns, MATCHES, matchWords, partyRows, partyTracker, stateChip } from "./helpers";
+import { SimulatedNote } from "../../simulated";
+import { wordsOf, type Challenges } from "../Challenges";
+import { useChallengeCardsOn, useLibraryOn } from "./flag";
+import { amountChoices, amountText, assignWords, BAND_INFO, bandOrder, compared, customChoices, customReady, dayWords, defaultPayMode, filterEntries, FESTIVAL_ROWS, gapBars, gapClass, gapHeadline, goalSplit, guestsOf, isFestival, isGoal, isParty, isoDaysOn, KIND_COLOUR, KIND_FILTERS, libraryOwns, MATCHES, matchWords, partyRows, partyTracker, simulated, stateChip } from "./helpers";
 import { ICONS } from "./icons";
-import { SimNote, simulated } from "./sim";
 import "./library.css";
 
 const FRANK = "/family/frank.webp";
@@ -64,13 +64,13 @@ export interface Library {
   open: (p: Page) => void; close: () => void;
   openEntry: (id: string, askId?: string) => void; openCustom: () => void; closeSheet: () => void;
   /** Run one step; returns the error words, or null when it worked. */
-  run: (key: string, fn: () => Promise<unknown>, ok?: string | ((r: unknown) => string | undefined)) => Promise<string | null>;
+  run: (key: string, fn: () => Promise<unknown>, ok?: string | ((r: unknown) => string | undefined), wait?: boolean) => Promise<string | null>;
   reloadLib: () => void;
 }
 
 /** Everything library-shaped for one child. Calls nothing while the gate is off. */
 export function useLibrary({ api, childId, name, colour, view, ch, say, reload }: { api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null; ch: Challenges; say: (m: string) => void; reload: () => Promise<void> }): Library {
-  const on = libraryOn();
+  const on = useLibraryOn();
   const [lib, setLib] = useState<LibraryView | null>(null);
   const [story, setStory] = useState<MoneyStory | null>(null);
   const [page, setPage] = useState<Page | null>(null);
@@ -98,14 +98,15 @@ export function useLibrary({ api, childId, name, colour, view, ch, say, reload }
     return () => { live = false; };
   }, [on, api, childId, page, sig]);
 
-  const run = useCallback(async (key: string, fn: () => Promise<unknown>, ok?: string | ((r: unknown) => string | undefined)): Promise<string | null> => {
+  const run = useCallback(async (key: string, fn: () => Promise<unknown>, ok?: string | ((r: unknown) => string | undefined), wait = true): Promise<string | null> => {
     setBusy(key);
     try {
       const r = await fn();
       const m = typeof ok === "function" ? ok(r) : ok;
       if (m) sayRef.current(m);
       setTick((n) => n + 1);
-      await reloadRef.current();
+      // A card stays busy until Today has reloaded (no second tap); a sheet shows its result straight away.
+      if (wait) await reloadRef.current(); else void reloadRef.current();
       return null;
     } catch (e) {
       return errText(e);
@@ -175,7 +176,9 @@ function Rules({ lines, fixed = false }: { lines: string[]; fixed?: boolean }) {
 
 /** For Today's "Your call": a child's ask, a party plan, a party payment, a goal match. One decision per card. */
 export function LibraryCalls({ lib }: { lib: Library }) {
-  if (!libraryOn() || !CHALLENGES_ON) return null;
+  const on = useLibraryOn();
+  const cards = useChallengeCardsOn();
+  if (!on || !cards) return null;
   const rs = lib.records;
   return (
     <>
@@ -189,7 +192,9 @@ export function LibraryCalls({ lib }: { lib: Library }) {
 
 /** For Today below the calls: a party under way, a goal, a decision. The other library challenges run on the topic challenge cards. */
 export function LibraryFeed({ lib }: { lib: Library }) {
-  if (!libraryOn() || !CHALLENGES_ON) return null;
+  const on = useLibraryOn();
+  const cards = useChallengeCardsOn();
+  if (!on || !cards) return null;
   const recent = (c: TopicChallenge): boolean => c.status !== "closed" || Date.now() - Date.parse(c.closedAt ?? "") < DONE_SHOWN_MS;
   const shown = lib.records.filter((c) => libraryOwns(c) && c.status !== "asked" && c.status !== "cancelled" && recent(c) && !(isParty(c) && c.status === "planned") && !(isGoal(c) && (c.goalProgress?.matchDue ?? 0) > 0));
   return <>{shown.map((c) => (isGoal(c) ? <GoalCard key={c.id} lib={lib} c={c} /> : isParty(c) ? <PartyTrackerCard key={c.id} lib={lib} c={c} /> : <DecisionCard key={c.id} lib={lib} c={c} />))}</>;
@@ -197,7 +202,8 @@ export function LibraryFeed({ lib }: { lib: Library }) {
 
 /** The way in from Today, held back while a library challenge is running or anything waits for the parent. */
 export function LibraryEntryCard({ lib, quiet }: { lib: Library; quiet: boolean }) {
-  if (!libraryOn() || !lib.available || !lib.lib || quiet) return null;
+  const on = useLibraryOn();
+  if (!on || !lib.available || !lib.lib || quiet) return null;
   if (lib.records.some((c) => c.status !== "closed" && c.status !== "cancelled")) return null;
   const band = lib.lib.band ? BAND_INFO[lib.lib.band] : null;
   return (
@@ -228,7 +234,7 @@ function AskCard({ lib, c }: { lib: Library; c: TopicChallenge }) {
         <button type="button" className="pa-btn grow" disabled={lib.busy === key || !c.libraryId} onClick={() => { if (c.libraryId) lib.openEntry(c.libraryId, c.id); }}>Yes</button>
         {goal ? null : <button type="button" className="pa-btn ghost" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.notNowAsk(lib.childId, c.id), `Not now. ${lib.name} can still try it as practice, with pretend money`).then(setErr); }}>Not now</button>}
       </div>
-      <button type="button" className="pa-link quiet" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.cancelChallenge(lib.childId, c.id, "no"), `Told ${lib.name} no to this one`).then(setErr); }}>No</button>
+      <button type="button" className="pa-link quiet lb-hit" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.cancelChallenge(lib.childId, c.id, "no"), `Told ${lib.name} no to this one`).then(setErr); }}>No</button>
       {err ? <div className="pa-err"><Txt s={err} /></div> : null}
       <div className="pa-fine">Yes opens it with an amount you choose.{goal ? "" : ` Not now: ${lib.name} practises it with pretend money.`}</div>
     </article>
@@ -274,7 +280,7 @@ function PartyPlanCard({ lib, c }: { lib: Library; c: TopicChallenge }) {
           <div className="pa-field" style={{ marginTop: 0 }}><label htmlFor={`lsb-${c.id}`}>A note for {lib.name}</label><input id={`lsb-${c.id}`} maxLength={140} value={note} onChange={(e) => { setNote(e.target.value); }} placeholder="Could the cake be home-made?" /></div>
           <div className="pa-acts"><button type="button" className="pa-btn small grow" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.sendBackChallenge(lib.childId, c.id, note.trim() || undefined), `Sent back to ${lib.name}`).then(setErr); }}>Send it back</button><button type="button" className="pa-btn ghost small" onClick={() => { setBack(false); }}>Keep it</button></div>
         </div>
-      ) : <button type="button" className="pa-link quiet" onClick={() => { setBack(true); }}>Send it back</button>}
+      ) : <button type="button" className="pa-link quiet lb-hit" onClick={() => { setBack(true); }}>Send it back</button>}
       {err ? <div className="pa-err"><Txt s={err} /></div> : null}
     </article>
   );
@@ -311,7 +317,7 @@ function PartDecisionCard({ lib, c, p }: { lib: Library; c: TopicChallenge; p: P
       {p.note ? <div className="lb-quote">“{p.note}”</div> : null}
       <SpendTracker c={c} />
       <div className="pa-acts">{till ? <>{atTill}{send}</> : <>{send}{atTill}</>}</div>
-      <button type="button" className="pa-link quiet" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.decidePart(lib.childId, c.id, p.id, false), `Not this one. ${lib.name} can find another way`).then(setErr); }}>Not this one</button>
+      <button type="button" className="pa-link quiet lb-hit" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.decidePart(lib.childId, c.id, p.id, false), `Not this one. ${lib.name} can find another way`).then(setErr); }}>Not this one</button>
       {err ? <div className="pa-err"><Txt s={err} /></div> : null}
     </article>
   );
@@ -338,11 +344,11 @@ function PartyTrackerCard({ lib, c }: { lib: Library; c: TopicChallenge }) {
       {decided.length ? (
         <div className="lb-parts">{decided.map((p) => (
           <div key={p.id} className="pa-lr"><span>{cap(partName(lib, p.part))}: {p.item}</span>
-            <span className="lb-pr">{p.status === "declined" ? <span className="pa-chip off">Not this one</span> : <span className="pa-chip task">{p.decided?.payMode === "till" ? "At the till" : "Sent"}</span>}<b><Amt n={p.amount} /></b></span></div>
+            <span className="lb-pr">{p.status === "declined" ? <span className="pa-chip off">Not this one</span> : <span className="pa-chip task">{p.decided?.payMode === "till" ? "At the till" : p.payment?.status === "due" ? "You send it" : p.payment?.status === "failed" ? "Didn't go through" : "Sent"}</span>}<b><Amt n={p.amount} /></b></span></div>
         ))}</div>
       ) : null}
       <div className="pa-status"><b>Plan approved.</b> You'll approve each payment as {lib.r.they} books and buys.</div>
-      <SimNote on={sim} />
+      {sim ? <div style={{ marginTop: 10 }}><SimulatedNote /></div> : null}
     </article>
   );
 }
@@ -377,8 +383,8 @@ function GoalCard({ lib, c }: { lib: Library; c: TopicChallenge }) {
         : saving && gp ? <><b>{gp.total >= gp.target ? "Reached!" : `${done}% there.`}</b> {match ? <>Your match ({matchWords(match).toLowerCase()}) follows what {lib.r.they} saves: <Amt n={gp.matchPaid} /> so far on {lib.r.their} <Amt n={gp.saved} />.</> : <>{cap(lib.r.they)} has saved <Amt n={gp.saved} /> of <Amt n={gp.target} />.</>}</>
         : <><b>Set.</b> {lib.name} says “I'm in” and picks the jar it saves in.{match ? ` Your match is ${matchWords(match).toLowerCase()}.` : ""}</>}</div>
       {saving && gp && gp.matchDue > 0 ? <div className="pa-acts"><button type="button" className="pa-btn grow" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.sendMatch(lib.childId, c.id), `Match of ${aed(gp.matchDue)} on its way to ${lib.name}`).then(setErr); }}><span>Send match · <Amt n={gp.matchDue} /></span></button></div> : null}
-      {saving ? <button type="button" className="pa-link quiet" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.closeChallenge(lib.childId, c.id), "Goal closed").then(setErr); }}>{gp && gp.total >= gp.target ? "Close the goal" : "Stop the goal"}</button> : null}
-      <SimNote on={sim} />
+      {saving ? <button type="button" className="pa-link quiet lb-hit" disabled={lib.busy === key} onClick={() => { void lib.run(key, () => lib.api.closeChallenge(lib.childId, c.id), "Goal closed").then(setErr); }}>{gp && gp.total >= gp.target ? "Close the goal" : "Stop the goal"}</button> : null}
+      {sim ? <div style={{ marginTop: 10 }}><SimulatedNote /></div> : null}
       {err ? <div className="pa-err"><Txt s={err} /></div> : null}
     </article>
   );
@@ -413,7 +419,8 @@ function DecisionCard({ lib, c }: { lib: Library; c: TopicChallenge }) {
 
 /** The library over the app, its sheets, and the story. Rendered once, at the top of the app. */
 export function LibraryLayer({ lib }: { lib: Library }) {
-  if (!libraryOn()) return null;
+  const on = useLibraryOn();
+  if (!on) return null;
   const p = lib.page;
   return (
     <>
@@ -519,7 +526,7 @@ function Seasons({ lib, back }: { lib: Library; back: boolean }) {
   return (
     <>
       <Top title="Seasonal challenges" sub={`Optional · ${lib.name} sees only what you turn on`} onBack={() => { if (back) lib.open({ kind: "browse" }); else lib.close(); }} />
-      <div className="pa-fp-scroll lb-scroll">
+      <div className="pa-fp-scroll lb-scroll narrow">
         {!v ? <div className="pa-card pa-muted">Loading…</div> : (
           <>
             {school.length ? <div className="lb-grp">On for every family</div> : null}
@@ -558,7 +565,7 @@ function Story({ lib }: { lib: Library }) {
   return (
     <>
       <Top title={`${lib.name}'s money story so far`} sub={s ? `${s.tiles.done} ${s.tiles.done === 1 ? "challenge" : "challenges"} done` : "Loading…"} onBack={lib.close} />
-      <div className="pa-fp-scroll lb-scroll">
+      <div className="pa-fp-scroll lb-scroll narrow">
         {!s ? <div className="pa-card pa-muted">Loading {lib.r.their} story…</div> : (
           <>
             <div><span className="lb-feeds"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M9 12h6M9 16h6" /></svg>Feeds the Monthly Report</span></div>
@@ -661,7 +668,7 @@ function EntrySheet({ lib, id, askId }: { lib: Library; id: string; askId?: stri
       ...(occasion.trim() ? { occasion: occasion.trim() } : {}),
       ...(goal ? { match, by } : {}),
     };
-    void lib.run(key, () => lib.api.assignLibrary(lib.childId, e.id, body), askId ? `Yes. ${lib.name} can start now` : `Assigned. ${lib.name} has it at the top of ${lib.r.their} challenges`).then((m) => { setErr(m); if (!m) setDone(true); });
+    void lib.run(key, () => lib.api.assignLibrary(lib.childId, e.id, body), askId ? `Yes. ${lib.name} can start now` : `Assigned. ${lib.name} has it at the top of ${lib.r.their} challenges`, false).then((m) => { setErr(m); if (!m) setDone(true); });
   };
   const bands = e.bands.map((b) => BAND_INFO[b].short).join(", ");
   const split = goal && amount ? goalSplit(amount, match) : null;
@@ -720,7 +727,7 @@ function EntrySheet({ lib, id, askId }: { lib: Library; id: string; askId?: stri
           <Rules lines={SAFE_TICKS} />
           {err ? <div className="pa-err"><Txt s={err} /></div> : null}
           <button type="button" className="pa-btn block" style={{ marginTop: 14 }} disabled={!ok || lib.busy === key} onClick={assign}>{askId ? (goal ? `Yes, set the goal` : `Yes, assign to ${lib.name}`) : assignWords(e, lib.name)}</button>
-          {askId ? null : <button type="button" className="pa-link" onClick={lib.openCustom}>Write your own instead</button>}
+          {askId ? null : <button type="button" className="pa-link lb-hit" onClick={lib.openCustom}>Write your own instead</button>}
         </>
       )}
     </SheetFrame>
@@ -744,7 +751,7 @@ function CustomSheet({ lib }: { lib: Library }) {
   const send = (): void => {
     if (!ok || amount === null) return;
     const body: LibraryCustom = { title: title.trim(), does: does.trim(), amount, payMode };
-    void lib.run(key, () => lib.api.customLibrary(lib.childId, body), `Assigned. ${lib.name} can see it now`).then((m) => { setErr(m); if (!m) setDone(true); });
+    void lib.run(key, () => lib.api.customLibrary(lib.childId, body), `Assigned. ${lib.name} can see it now`, false).then((m) => { setErr(m); if (!m) setDone(true); });
   };
   return (
     <SheetFrame onClose={lib.closeSheet} label="Your own challenge">
@@ -783,7 +790,8 @@ function CustomSheet({ lib }: { lib: Library }) {
 
 /** On Rewards: the way into the money story. */
 export function StoryLink({ lib }: { lib: Library }) {
-  if (!libraryOn() || !lib.available) return null;
+  const on = useLibraryOn();
+  if (!on || !lib.available) return null;
   const n = lib.lib?.counts.done ?? 0;
   return (
     <button type="button" className="lb-row card" onClick={() => { lib.open({ kind: "story" }); }}>
@@ -795,14 +803,15 @@ export function StoryLink({ lib }: { lib: Library }) {
 
 /** In Settings: the seasonal choices, opened over the app. */
 export function SeasonsLink({ lib }: { lib: Library }) {
-  if (!libraryOn() || !lib.available) return null;
-  const on = lib.lib?.festivals.filter((f) => f.on).map((f) => f.label) ?? [];
+  const on = useLibraryOn();
+  if (!on || !lib.available) return null;
+  const turned = lib.lib?.festivals.filter((f) => f.on).map((f) => f.label) ?? [];
   return (
     <div className="pa-card">
       <span className="pa-eyebrow">Challenge library</span>
       <button type="button" className="lb-row flat" onClick={() => { lib.open({ kind: "seasons", back: false }); }}>
         <span className="ic" style={{ background: KIND_COLOUR.seasonal.bg }}><Icon id="calendar" size={24} /></span>
-        <span className="pa-grow"><b>Seasonal challenges</b><small>{on.length ? `On: ${on.join(", ")}` : "Festivals are off until you choose"}</small></span><Chev />
+        <span className="pa-grow"><b>Seasonal challenges</b><small>{turned.length ? `On: ${turned.join(", ")}` : "Festivals are off until you choose"}</small></span><Chev />
       </button>
     </div>
   );

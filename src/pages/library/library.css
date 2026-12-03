@@ -124,8 +124,6 @@
 .pa .lb-split, .pa .lb-gbar { display: flex; height: 16px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, .45); gap: 2px; margin-top: 10px; position: relative; }
 .pa .lb-split i, .pa .lb-gbar i { display: block; height: 100%; transition: width .8s cubic-bezier(.2, .9, .3, 1); }
 .pa .lb-gbar i { background: #111A14; border-radius: 99px; }
-.pa .lb-sim { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
-.pa .lb-sim i { width: 7px; height: 7px; border-radius: 50%; background: var(--fox); flex: none; }
 .pa .lb-entry .pa-say { font-size: 19px; }
 
 /* Seasons. */
@@ -170,3 +168,47 @@
 .pa .lb-next { font-size: 17px; }
 .pa .lb-next b { font-weight: 700; }
 .pa .lb-input input:focus-visible, .pa .lb-input textarea:focus-visible { outline: none; }
+
+/* Lane H's shared simulated note (src/simulated.tsx); the same rules as its premium.css, so the two merge cleanly. */
+.pa-simnote { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ink-2); background: var(--wash); border-radius: 999px; padding: 5px 10px 5px 9px; }
+.pa-simnote i { width: 7px; height: 7px; border-radius: 50%; background: var(--humpback); flex: none; }
+
+/* Touch targets: 44px everywhere a finger lands. */
+.pa .lb-fchip { min-height: 44px; }
+.pa .lb-back { width: 44px; height: 44px; }
+.pa .lb-hit { min-height: 44px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+.pa .lb-sheet .lb-hit { margin: 0 auto; }
+
+/* iPad portrait and up: a wider page, bigger cards, sheets as centred dialogs. */
+@media (min-width: 700px) {
+  .pa .lb .pa-fp-in { top: 24px; bottom: 24px; width: min(760px, calc(100% - 48px)); border-radius: 32px; overflow: hidden; }
+  .pa .lb-top { padding: 22px 28px 12px; }
+  .pa .lb-top h2 { font-size: 26px; }
+  .pa .lb-top small { font-size: 13.5px; }
+  .pa .lb-scroll { padding: 6px 28px 36px; gap: 14px; }
+  .pa .lb-seg { margin: 0 -28px; padding: 0 28px; }
+  .pa .lb-grid { gap: 12px; }
+  .pa .lb-card { min-height: 178px; padding: 14px 14px 12px; border-radius: 22px; gap: 9px; }
+  .pa .lb-card .ic { width: 52px; height: 52px; border-radius: 16px; }
+  .pa .lb-card .ic svg { width: 36px; height: 36px; }
+  .pa .lb-card b { font-size: 16px; }
+  .pa .lb-card .lm { font-size: 12.5px; }
+  .pa .lb-flag { padding: 22px 24px 20px; border-radius: 30px; }
+  .pa .lb-flag b { font-size: 28px; max-width: 360px; }
+  .pa .lb-flag p { font-size: 14.5px; max-width: 360px; }
+  .pa .lb-flag .big { width: 150px; height: 150px; right: 18px; top: 14px; }
+  .pa .lb-flag .big svg { width: 150px; height: 150px; }
+  .pa .lb-sheet { top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(600px, calc(100% - 48px)); max-height: 86vh; border-radius: 28px; padding: 22px 24px 24px; animation: pa-fade .2s ease both; }
+  .pa .lb-sheet .grab { display: none; }
+  .pa .lb-tiles { grid-template-columns: repeat(4, 1fr); }
+  .pa .lb-chart > svg { max-height: 220px; }
+}
+/* iPad landscape and laptop: the library uses the room, three or four across; reading pages stay a comfortable width. */
+@media (min-width: 1000px) {
+  .pa .lb .pa-fp-in { width: min(1120px, calc(100% - 64px)); }
+  .pa .lb-grid { grid-template-columns: repeat(3, 1fr); }
+  .pa .lb-scroll.narrow { width: 100%; max-width: 760px; margin: 0 auto; }
+}
+@media (min-width: 1100px) {
+  .pa .lb-grid { grid-template-columns: repeat(4, 1fr); }
+}

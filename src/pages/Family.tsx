@@ -16,6 +16,7 @@ import { RewardPicker } from "./RewardPicker";
 import { MissionPhotos, PHOTOS_ON } from "./MissionPhotos";
 import { PronounCard } from "../pronoun";
 import { AgreementCard, RulesBuilder } from "./Rules";
+import { useLibraryOn } from "./library/flag";
 import { LibraryCalls, LibraryEntryCard, LibraryFeed, LibraryLayer, SeasonsLink, StoryLink, useLibrary, type Library } from "./library/Library";
 
 type Tab = "today" | "money" | "rewards" | "settings";
@@ -125,8 +126,9 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     finally { setBusy(null); }
   };
   // Topic challenges: inert unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is on.
-  const ch = useChallenges({ api, childId, name, colour, view, say, reload: load });
-  // The Challenge Library: inert unless VITE_CHALLENGE_LIBRARY is on (library/flag.ts).
+  // The Challenge Library: inert unless the "challengeLibrary" flag is on (library/flag.ts).
+  const libOn = useLibraryOn();
+  const ch = useChallenges({ api, childId, name, colour, view, say, reload: load, library: libOn });
   const lib = useLibrary({ api, childId, name, colour, view, ch, say, reload: load });
 
   const mine = mandates.filter((m) => m.childIds.includes(childId));
