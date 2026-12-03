@@ -172,7 +172,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   const total = view ? (view.account?.balance ?? 0) + (view.jars ?? []).reduce((s, j) => s + j.balance, 0) : 0;
 
   return (
-    <div className="pa">
+    <div className={`pa${v2 ? " pa-wide" : ""}`}>
       <div className="pa-col">
         <main className="pa-main">
           <div className="pa-top">
@@ -633,7 +633,8 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
   const otherChores = chores.filter((c) => c !== chore);
 
   return (
-    <div className="pa-stack pa-v2">
+    <div className="pa-v2 pa-v2-today">
+      <div className="pa-v2-main pa-stack">
       <div className="pa-hero">
         <img className="art" src={ART.coins} alt="" />
         <div className="lbl">{reading && view.bank?.balance ? `In ${name}'s bank account · ${ago(view.bank.balance.asOf)}` : `${name}'s money`}</div>
@@ -653,19 +654,22 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
         <>
           <div className="pa-section"><span>Your call{calls.length > 1 ? ` · ${calls.length}` : ""}</span></div>
           <div key={current.key} className={`pa-v2-call tone-${current.tone}`}>{current.node}</div>
-          {rest.length ? (
-            <div className="pa-card pa-v2-next" role="list" aria-label="Next">
-              <span className="pa-eyebrow">Next</span>
-              {rest.map((c) => (
-                <button key={c.key} type="button" role="listitem" className="pa-v2-row" onClick={() => { setPick(c.key); window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" }); }}>
-                  <i className={`dot tone-${c.tone}`} aria-hidden="true" /><span className="pa-grow"><Txt s={c.label} /></span><Chevron />
-                </button>
-              ))}
-            </div>
-          ) : null}
         </>
       ) : null}
 
+
+      </div>
+      <div className="pa-v2-side pa-stack">
+      {rest.length ? (
+        <div className="pa-card pa-v2-next" role="list" aria-label="Next">
+          <span className="pa-eyebrow">Next</span>
+          {rest.map((c) => (
+            <button key={c.key} type="button" role="listitem" className="pa-v2-row" onClick={() => { setPick(c.key); window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" }); }}>
+              <i className={`dot tone-${c.tone}`} aria-hidden="true" /><span className="pa-grow"><Txt s={c.label} /></span><Chevron />
+            </button>
+          ))}
+        </div>
+      ) : null}
       {chores.length ? (
         choresOpen && chore ? (
           <>
@@ -685,7 +689,6 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
           </button>
         )
       ) : null}
-
       {!current && !chores.length && !moment && !ch.justOn ? (
         <div className="pa-card pa-done"><img src={FRANK} alt="Frank" /><div className="pa-h2">All caught up</div><div className="pa-muted" style={{ marginTop: 4 }}>We'll tell you when {name} finishes something.</div></div>
       ) : null}
@@ -699,6 +702,7 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
 
       {recent.length ? <div className="pa-section"><span>Recent</span><button type="button" onClick={onAllPayments}>See all</button></div> : null}
       {recent.map((p) => <RecentPost key={p.id} p={p} name={name} />)}
+      </div>
     </div>
   );
 }
@@ -872,7 +876,7 @@ function Money({ v2 = false, view, name, colour, total, how, paused, flying, onS
   if (v2) {
     const shown = allPays ? pays : pays.slice(0, 4);
     return (
-      <div className="pa-stack pa-v2">
+      <div className="pa-stack pa-v2 pa-v2-money">
         <h1 className="pa-h1" style={{ padding: "4px 4px 0" }}>Money</h1>
         <div className="pa-card pa-v2-flow">
           <div className="pa-row" style={{ justifyContent: "space-between" }}><span className="pa-eyebrow">How money reaches {name}</span><span className={`pa-chip ${chip[0]}`}>{chip[1]}</span></div>
