@@ -122,7 +122,10 @@ export interface BankView { status: "pending" | "active" | "ended" | "failed"; b
 export interface Bank { id: string; name: string; logoUrl?: string }
 
 /** What the payments side can do: whether a child's account can be added, and whether automatic payments exist. */
-export interface PaymentSetup { provider: string; acceptsAccounts: boolean; automatic: boolean; readsBalances?: boolean }
+export interface PaymentSetup { provider: string; acceptsAccounts: boolean; automatic: boolean; readsBalances?: boolean; /** Approve each payment in the parent's own bank (absent on older services). */ approvesEach?: boolean }
+
+/** Approve each payment: what the parent's bank shows, filled in. simulated: the provider is not live yet. */
+export interface BankApproval { available: boolean; simulated: boolean; prefill: { to: string; accountEnding?: string; amount: number; currency: string; reference: string } }
 export interface Snapshot { capability: string; state: CapabilityState; label: string; earnedAt: string | null; limit: Limit | null }
 export interface AuditEntry { at: string; childId: string; capability?: string; what: string; requestId?: string; actor?: string }
 
@@ -262,6 +265,16 @@ export class MoneyApi {
   /** The parent says they sent a due payment in their own banking app. The child confirms it arrived. */
   markSent(childId: string, paymentId: string): Promise<{ payment: Payment }> {
     return this.call(`/children/${encodeURIComponent(childId)}/payments/${encodeURIComponent(paymentId)}/sent`, { method: "POST", body: "{}" });
+  }
+
+  /** Approve each payment: the details the parent's bank will show for a due payment. */
+  bankApproval(childId: string, paymentId: string): Promise<BankApproval> {
+    return this.call(`/children/${encodeURIComponent(childId)}/payments/${encodeURIComponent(paymentId)}/bank-approval`);
+  }
+
+  /** Approve each payment: the parent approves one due payment in their own bank. authUrl: open it to approve there. */
+  approveInBank(childId: string, paymentId: string): Promise<{ payment: Payment; authUrl?: string; simulated: boolean }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/payments/${encodeURIComponent(paymentId)}/bank-approval`, { method: "POST", body: "{}" });
   }
 
   /** Add the child's own account with the payments provider. `confirmed`: the parent said yes to a partial name match. */
