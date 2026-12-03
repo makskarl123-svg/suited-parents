@@ -4,13 +4,11 @@
  * until the parent deletes one here or the account closes. Deleting removes the
  * photo for good; the mission stays done.
  *
- * Behind VITE_MISSION_PHOTOS=on. A Money service without the learning API wired
- * (503) or without the route (404) shows nothing.
+ * Behind the missionPhotos feature (features.ts; VITE_MISSION_PHOTOS=on forces it). A Money service without
+ * the learning API wired (503) or without the route (404) shows nothing.
  */
 import { useEffect, useState } from "react";
 import type { MissionPhoto, MoneyApi } from "../api";
-
-export const PHOTOS_ON = (import.meta.env["VITE_MISSION_PHOTOS"] as string | undefined) === "on";
 
 const day = (iso: string): string => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
