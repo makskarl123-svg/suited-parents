@@ -220,6 +220,11 @@ export class MoneyApi {
     return this.call("/me/children");
   }
 
+  /** The tester ring: which new features this parent may see (features.ts). */
+  features(): Promise<unknown> {
+    return this.call("/me/features");
+  }
+
   /** The code from the child's screen: whose it is, before agreeing to anything. */
   previewPairing(code: string): Promise<{ displayName: string; grade: number; expiresAt: string }> {
     return this.call("/me/pairing/preview", { method: "POST", body: JSON.stringify({ code }) });
@@ -461,4 +466,58 @@ export class MoneyApi {
   cancelChallenge(childId: string, challengeId: string, note?: string): Promise<{ challenge: TopicChallenge }> {
     return this.challengeStep(childId, challengeId, "cancel", note ? { note } : {});
   }
+
+  // ── the monthly report and Tonight's chat ──
+
+  /** The months with a report, newest first, and which one is the news right now. */
+  reportMonths(childId: string): Promise<{ months: string[]; latest: string }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/reports`);
+  }
+
+  /** One month: "latest" or YYYY-MM. Live for this month, frozen for a past one. */
+  report(childId: string, month: string): Promise<{ report: MonthlyReport }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/reports/${encodeURIComponent(month)}`);
+  }
+
+  /** "We talked about it" on the report's 2-minute chat; done false undoes it. */
+  reportTalked(childId: string, month: string, done: boolean): Promise<{ talked: { at: string; by: string } | null }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/reports/${encodeURIComponent(month)}/talked`, { method: "POST", body: JSON.stringify({ done }) });
+  }
+
+  /** The money story so far: one chapter per month plus this month so far. */
+  story(childId: string): Promise<MoneyStory> {
+    return this.call(`/children/${encodeURIComponent(childId)}/story`);
+  }
+
+  /** Tonight's chat: the child's Grades 1-3 lessons of the last three days, newest first. */
+  tonight(childId: string): Promise<{ available: boolean; chats: TonightChat[] }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/tonight`);
+  }
+
+  /** "We talked about it": the child sees a small cheer. */
+  tonightTalked(childId: string, lessonId: string): Promise<{ talked: { at: string } }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/tonight/${encodeURIComponent(lessonId)}/talked`, { method: "POST", body: "{}" });
+  }
 }
+
+/* ─── The monthly report (suited-money-api src/report/monthly.ts). Amounts in sentences are "AED n": <Txt> draws the sign. ─── */
+export type ReportSection = "learn" | "chal" | "money" | "band" | "words" | "next" | "talk";
+export interface ReportChallenge { id: string; name: string; budget: number; planned: number; spent: number; withinPct: number; under: boolean; sticker: string | null; swaps: { good: boolean; text: string }[]; closedAt: string }
+export interface MonthlyReport {
+  version: 1; childId: string; month: string; monthName: string; nextMonthName: string; status: "live" | "final"; generatedAt: string;
+  child: { name: string; grade: number }; refer: { he: string; him: string; his: string }; quiet: boolean; simulated: boolean; learningMissing: boolean;
+  lede: string; tiles: { key: ReportSection; label: string; value: string; note: string }[]; proud: string | null; ask: string | null;
+  heads: Partial<Record<ReportSection, string>>; hints: Partial<Record<ReportSection, string>>;
+  learning: { lessons: number; answers: number; activeDays: number; streak: number; topics: { name: string; domain: string; finished: boolean; done: number; total: number }[]; skills: { title: string; evidence: string; kind: "quiz" | "explain" | "challenge" | "stars" }[] };
+  challenges: { list: ReportChallenge[]; accuracy: { month: string; value: number; label: string }[]; fine: string } | null;
+  money: { cameIn: number; cameInLine: string; saved: number; savedLine: string; spent: number; spentLine: string; gave: number; gaveLine: string; goal: { name: string; target: number; start: number; now: number; added: number } | null; categories: null; source: "bank" | "suited-record" | "none" } | null;
+  band: { names: string[]; index: number; previous: number | null; moved: { title: string; text: string }[]; building: { title: string; text: string } | null };
+  words: { quote: string; seconds: number | null; challengeId: string; challengeName: string } | null;
+  workOn: string | null; talk: { q: string; listen: string }[]; talked: { at: string; by: string } | null;
+  next: { domain: string; thread: string; title: string; task: string; amount: number; steps: string[]; status: "suggested" | "on"; nextTopic: string | null } | null;
+  provenance: string;
+  chapter: { title: string; line: string; accuracy: number | null; goalNow: number | null; goalName: string | null; goalTarget: number | null };
+}
+export interface MoneyStory { months: { month: string; status: "live" | "final"; title: string; line: string; band: number; accuracy: number | null; goalNow: number | null; goalName: string | null; goalTarget: number | null }[]; now: MonthlyReport }
+/** One Grades 1-3 lesson's chat for the grown-up; the child's name is already filled in. */
+export interface TonightChat { lessonId: string; title: string; completedAt: string; ask: string; answer: string; why: string; tryIt: string | null; talked: { at: string; byMe: boolean } | null }
