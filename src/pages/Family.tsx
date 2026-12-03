@@ -230,7 +230,9 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
   const weekAgo = Date.now() - 7 * 86_400_000;
   const inThisWeek = (view.payments ?? []).filter((p) => p.status === "confirmed" && new Date(p.createdAt).getTime() > weekAgo).reduce((s, p) => s + p.amount, 0);
   const saved = (view.jars ?? []).reduce((s, j) => s + j.balance, 0);
-  const lessons = view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
+  // Every lesson finished (the Money service counts what the learning API reported). Gate progress is only the fallback for an
+  // older service: it misses lessons outside a gate and is always 0 in Grades 1-3.
+  const lessons = view.lessonsCompleted ?? view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
   const open = (view.pledges ?? []).filter((p) => p.status === "open");
   const setupStep = needsAccount(view);
   const count = (setupStep ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0) + ch.count;
