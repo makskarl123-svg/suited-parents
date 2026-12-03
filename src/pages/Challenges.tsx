@@ -18,7 +18,6 @@ import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, 
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { useFeature } from "../features";
 import { refer, type Refer } from "../pronoun";
-import { useFeature } from "../features";
 import "../challenges.css";
 
 const FRANK = "/family/frank.webp";

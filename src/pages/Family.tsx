@@ -19,7 +19,6 @@ import { PronounCard } from "../pronoun";
 import { AgreementCard, RulesBuilder } from "./Rules";
 import { MonthlyReportView, ReportEntry, StoryEntry } from "./Report";
 import { TonightCard } from "./Tonight";
-import { useFeature } from "../features";
 
 type Tab = "today" | "money" | "rewards" | "settings";
 const ART = { coins: "/money/art/coin-stack.webp", gift: "/money/art/gift.webp", trophy: "/money/art/trophy.webp", jar: "/money/art/jar-coins.webp", vault: "/money/art/vault.webp", piggy: "/money/art/piggy.webp", key: "/money/art/key.webp", metro: "/money/art/metro.webp", padlock: "/money/art/padlock.webp", headphones: "/money/art/headphones.webp" };
