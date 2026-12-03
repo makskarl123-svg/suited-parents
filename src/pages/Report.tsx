@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, type MoneyApi, type MonthlyReport, type MoneyStory, type ReportSection, type VoiceNote } from "../api";
 import { Amt, Txt } from "../dirham";
 import { SimulatedNote } from "../simulated";
+import { amountOptions } from "./Challenges";
 import "../report.css";
 
 type Page = "summary" | ReportSection | "story";
@@ -84,17 +85,17 @@ export function MonthlyReportView({ api, childId, name, colour, month = "latest"
     setBusy(true);
     try { const x = await api.reportTalked(childId, r.month, done); setR({ ...r, talked: x.talked }); } finally { setBusy(false); }
   };
-  const turnOn = async (): Promise<void> => {
+  const turnOn = async (amount: number): Promise<void> => {
     if (!r?.next) return;
     setBusy(true);
-    try { await onTurnOn(r.next); setR({ ...r, next: { ...r.next, status: "on" } }); } finally { setBusy(false); }
+    try { await onTurnOn({ ...r.next, amount }); setR({ ...r, next: { ...r.next, amount, status: "on" } }); } finally { setBusy(false); }
   };
 
   const title = r ? (r.status === "live" ? `${r.monthName} so far` : r.monthName) : "";
   return (
     <div className="mr" role="dialog" aria-modal="true" aria-label={`${name}'s monthly report`}>
       <div className="mr-col" ref={top}>
-        <div className="nav">
+        <div className="mr-nav">
           <button className="bk" type="button" onClick={back} aria-label={page === "summary" ? "Close the report" : `Back to ${title}`}>{I.back}</button>
           <b>{page === "story" ? "Money story" : title}</b>
           <div className="r"><span className="av" style={{ background: colour }}>{name.slice(0, 1).toUpperCase()}</span></div>
@@ -131,6 +132,7 @@ function Summary({ r, onOpen }: { r: MonthlyReport; onOpen: (p: Page) => void })
   const name = r.child.name;
   return (
     <>
+      <div className="mr-sumgrid"><div className="mr-a">
       <header className="sum"><div className="e30">{I.doc} {name}'s month in 30 seconds</div><h1>{name}'s month</h1><p><Txt s={r.lede} /></p></header>
       <div className="kt">{r.tiles.map((t, i) => <Tile key={`${t.key}-${i}`} t={t} onOpen={onOpen} />)}</div>
       {r.simulated && r.money ? <SimulatedNote /> : null}
@@ -139,6 +141,7 @@ function Summary({ r, onOpen }: { r: MonthlyReport; onOpen: (p: Page) => void })
         <div className="act"><div className="tg">One thing to do tonight</div><p>Ask {words(r).him}: <Txt s={r.ask} /></p><span className="sub">About 2 minutes. We've written the questions.</span>
           <button type="button" className="pillbtn light wide" onClick={() => { onOpen("talk"); }}>{r.talked ? <>{I.check("#111A14", 15)} Done · see the questions</> : "Open the 2-minute chat"}</button></div>
       ) : null}
+      </div><div className="mr-b">
       <div className="lbl2">More from {r.monthName}</div>
       <div className="grp">
         <Row d="learn" r={r} onOpen={onOpen} />
@@ -153,11 +156,12 @@ function Summary({ r, onOpen }: { r: MonthlyReport; onOpen: (p: Page) => void })
         <div className="rw static"><span className="ri faces2"><img src="/cast/amara.webp" alt="Amara" style={{ ["--c" as string]: "#8F66D1" }} /><img src="/cast/ziggy.webp" alt="Ziggy" style={{ ["--c" as string]: "#FFB100" }} /></span><span><b>{name}'s version</b><span>Told by the Suited cast, in {name}'s Suited app</span></span><span /><span /></div>
       </div>
       <div className="prov0">{I.doc} {r.provenance}</div>
+      </div></div>
     </>
   );
 }
 
-function Detail({ r, d, api, childId, busy, onTalked, onTurnOn }: { r: MonthlyReport; d: ReportSection; api: MoneyApi; childId: string; busy: boolean; onTalked: (done: boolean) => Promise<void>; onTurnOn: () => Promise<void> }) {
+function Detail({ r, d, api, childId, busy, onTalked, onTurnOn }: { r: MonthlyReport; d: ReportSection; api: MoneyApi; childId: string; busy: boolean; onTalked: (done: boolean) => Promise<void>; onTurnOn: (amount: number) => Promise<void> }) {
   const c = SECT[d];
   const w = words(r);
   return (
@@ -168,7 +172,7 @@ function Detail({ r, d, api, childId, busy, onTalked, onTurnOn }: { r: MonthlyRe
   );
 }
 
-function body(r: MonthlyReport, d: ReportSection, w: { he: string; him: string; his: string }, api: MoneyApi, childId: string, busy: boolean, onTalked: (done: boolean) => Promise<void>, onTurnOn: () => Promise<void>): React.ReactNode {
+function body(r: MonthlyReport, d: ReportSection, w: { he: string; him: string; his: string }, api: MoneyApi, childId: string, busy: boolean, onTalked: (done: boolean) => Promise<void>, onTurnOn: (amount: number) => Promise<void>): React.ReactNode {
   if (d === "learn") return (
     <>
       <section className="sec"><div className="sub3 first">{r.learning.topics.some((t) => t.finished) ? "Topics finished" : "Topics this month"}</div>
@@ -258,20 +262,37 @@ function body(r: MonthlyReport, d: ReportSection, w: { he: string; him: string; 
       <button type="button" className={`pillbtn wide ${r.talked ? "donebtn" : "light"}`} style={{ marginTop: 8 }} disabled={busy} onClick={() => void onTalked(!r.talked)}>{r.talked ? <>{I.check("#0F2A12", 16)} You talked about it</> : "We talked about it"}</button>
     </section>
   );
-  if (d === "next" && r.next) return (
+  if (d === "next" && r.next) return <NextChallenge r={r} next={r.next} busy={busy} onTurnOn={onTurnOn} />;
+  return null;
+}
+
+/** Next month's challenge: Turn it on, Change amount, Not this month (the prototype's three). The parent keeps authority. */
+function NextChallenge({ r, next, busy, onTurnOn }: { r: MonthlyReport; next: NonNullable<MonthlyReport["next"]>; busy: boolean; onTurnOn: (amount: number) => Promise<void> }) {
+  const key = `suited.report.notnow.${r.childId}.${r.month}`;
+  const [amount, setAmount] = useState(next.amount);
+  const [changing, setChanging] = useState(false);
+  const [notNow, setNotNow] = useState<boolean>(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  const skip = (v: boolean): void => { setNotNow(v); try { if (v) localStorage.setItem(key, "1"); else localStorage.removeItem(key); } catch { /* private mode */ } };
+  return (
     <section className="sec">
       <div className="nextc"><img src="/money/art/gift.webp" alt="" />
-        <b>{r.next.task}</b>
-        <div className="lst">{r.next.steps.map((s, i) => <div key={s}><i>{i + 1}</i>{s}</div>)}</div>
+        <b>{next.task}</b>
+        <div className="lst">{next.steps.map((s, i) => <div key={s}><i>{i + 1}</i>{s}</div>)}</div>
       </div>
-      <div className="fine">Builds on {r.next.title}. Suggested <Amt n={r.next.amount} />.</div>
-      <div className="acts">{r.next.status === "on"
+      <div className="fine">Builds on {next.title}. Suggested <Amt n={next.amount} />.</div>
+      <div className="acts">{next.status === "on"
         ? <span className="chip ok">{I.check("#0F2A12", 12)} On · {r.child.name} can see it</span>
-        : <><button type="button" className="pillbtn wide" disabled={busy} onClick={() => void onTurnOn()}>Turn it on · <Amt n={r.next.amount} /></button><span className="fine" style={{ marginTop: 0 }}>You can change the amount on the Today screen. Nothing is sent until you approve {w.his} plan.</span></>}
+        : notNow
+          ? <><span className="chip" style={{ background: "var(--ground)", color: "var(--ink-2)" }}>Not this month</span><button type="button" className="pillbtn out" style={{ height: 38, fontSize: 13.5 }} onClick={() => { skip(false); }}>Undo</button></>
+          : <>
+            <button type="button" className="pillbtn wide" disabled={busy} onClick={() => void onTurnOn(amount)}>Turn it on · <Amt n={amount} /></button>
+            {changing ? <div className="amts" role="group" aria-label="Amount">{amountOptions(next.amount).concat(next.amount > 20 ? [Math.round(next.amount / 2)] : []).sort((a, b) => a - b).map((n) => <button key={n} type="button" aria-pressed={n === amount} onClick={() => { setAmount(n); setChanging(false); }}><Amt n={n} /></button>)}</div> : null}
+            <button type="button" className="pillbtn out" style={{ flex: 1 }} onClick={() => { setChanging(!changing); }}>Change amount</button>
+            <button type="button" className="pillbtn out" style={{ flex: 1 }} onClick={() => { skip(true); }}>Not this month</button>
+          </>}
       </div>
     </section>
   );
-  return null;
 }
 
 /** Planning accuracy: one series, a line on a 60 to 100% scale (a line, so the non-zero base is honest). */
@@ -328,6 +349,7 @@ function Story({ s, name }: { s: MoneyStory; name: string }) {
   const live = s.months.find((m) => m.status === "live");
   return (
     <>
+      <div className="storygrid"><div className="mr-a">
       <div className="stitle"><h1>{name}'s money story so far</h1><p>Always up to date. Each monthly report adds a chapter.</p></div>
       {live ? <div className="nowline"><span className="dot" /><span><b>{s.now.monthName} so far:</b> <Txt s={live.line || "nothing yet"} />.</span></div> : null}
       <section className="sec live">
@@ -337,12 +359,14 @@ function Story({ s, name }: { s: MoneyStory; name: string }) {
         {goals.length && target ? <><div className="sub3">{goals[goals.length - 1]?.goalName ?? "Goal"}, end of each month · goal <Amt n={target} /></div>
           <div className="cols" role="img" aria-label={goals.map((g) => `${g.month}: ${g.goalNow ?? 0}`).join(", ")}>{goals.slice(-4).map((g, i, a) => <div className="cl" key={g.month}><b><Amt n={g.goalNow ?? 0} /></b><i className={i === a.length - 1 ? "now" : ""} style={{ ["--h" as string]: `${Math.min(88, ((g.goalNow ?? 0) / target) * 88)}px` }} />{new Date(`${g.month}-15`).toLocaleDateString("en-GB", { month: "short" })}</div>)}</div></> : null}
       </section>
+      </div><div className="mr-b">
       <section className="sec">
         <h3>Chapters</h3><div className="sh">One for each monthly report</div>
         <div style={{ marginTop: 8 }}>{chapters.map((c, i) => { const col = MCOL[(Number(c.month.slice(5)) + 3) % MCOL.length] ?? ["#58CC02", "#58A700"]; return (
           <div className="chap" key={c.month}><span className="mo" style={{ ["--c" as string]: col[0], ["--d" as string]: col[1] }}>{new Date(`${c.month}-15`).toLocaleDateString("en-GB", { month: "short" }).toUpperCase()}</span><div><b>{c.title}</b><span><Txt s={c.line} /></span></div>{c.status === "live" ? <span className="new">So far</span> : i === 0 || (i === 1 && chapters[0]?.status === "live") ? <span className="new">New</span> : <span />}</div>
         ); })}</div>
       </section>
+      </div></div>
     </>
   );
 }

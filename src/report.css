@@ -15,10 +15,10 @@
 .mr .pa-simnote { margin: 0; }
 @keyframes mr-in { from { transform: translateY(24px); opacity: 0; } }
 .mr .din { font-family: "DIN Round", sans-serif; }
-.mr .nav { display: flex; align-items: center; gap: 10px; height: 40px; }
-.mr .nav .bk { width: 38px; height: 38px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; flex: none; }
-.mr .nav b { font-family: "DIN Round", sans-serif; font-size: 16px; }
-.mr .nav .r { margin-left: auto; display: flex; gap: 8px; }
+.mr .mr-nav { display: flex; align-items: center; gap: 10px; height: 40px; }
+.mr .mr-nav .bk { width: 38px; height: 38px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; flex: none; }
+.mr .mr-nav b { font-family: "DIN Round", sans-serif; font-size: 16px; }
+.mr .mr-nav .r { margin-left: auto; display: flex; gap: 8px; }
 .mr .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 14px; flex: none; background: var(--beetle); }
 .mr .sec { background: var(--surface); border-radius: 26px; padding: 16px 16px 16px; scroll-margin-top: 6px; }
 .mr .sec h3 { font-family: "DIN Round", sans-serif; font-size: 20px; margin: 0; letter-spacing: -.01em; }
@@ -248,3 +248,40 @@
 .mr .pa-simnote { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: #7A5E00; background: #FFF5D1; border-radius: 12px; padding: 7px 10px; margin-top: 10px; }
 .pa .pa-report.link { cursor: pointer; text-align: left; width: 100%; }
 .pa .pa-report.link b { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Amounts stay inline wherever they sit (some containers style their spans as blocks), as in the prototype. */
+.mr span.amt-dh { display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit; line-height: inherit; white-space: nowrap; }
+.mr span.amt-dh .sr { position: absolute; display: inline; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+.mr .sub3 + .mv { border-top: 0; }
+.mr .nextc .lst { padding-right: 64px; }
+.mr .amts { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
+.mr .amts button { height: 38px; padding: 0 14px; border-radius: 99px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 800; font-size: 14px; }
+.mr .amts button[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+
+/* ── iPad and laptop: the report uses the space (Karl, 3 Dec): a centred, wider page, the summary in two
+   columns, detail cards side by side, larger type and charts. Phone stays exactly the prototype. ── */
+.mr-sumgrid, .storygrid, .mr .mr-a, .mr .mr-b { display: flex; flex-direction: column; gap: 14px; }
+@media (min-width: 760px) {
+  .mr { background: var(--ground); }
+  .mr-col { max-width: 1080px; padding: 20px 36px 64px; gap: 18px; }
+  .mr .mr-nav { height: 48px; }
+  .mr .mr-nav b { font-size: 18px; }
+  .mr-sumgrid, .storygrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .mr .mr-b .lbl2:first-child { padding-top: 6px; }
+  .mr .sum h1 { font-size: 46px; }
+  .mr .sum p { font-size: 19px; }
+  .mr .kti { min-height: 150px; padding: 18px; }
+  .mr .kti b { font-size: 28px; }
+  .mr .dhead { padding: 22px 26px 24px; }
+  .mr .dhead h1 { font-size: 34px; }
+  .mr .dhead p { font-size: 16px; max-width: 680px; }
+  .mr .stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
+  .mr .stack > .talk, .mr .stack > section:only-child { grid-column: 1 / -1; }
+  .mr .sec { padding: 20px; }
+  .mr .bigq { font-size: 26px; }
+  .mr .tq b { font-size: 18px; }
+  .mr .stitle h1 { font-size: 34px; }
+}
+@media (min-width: 1100px) {
+  .mr-col { padding: 28px 48px 72px; }
+  .mr .talk { padding: 24px 28px; }
+}
