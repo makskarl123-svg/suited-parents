@@ -13,7 +13,8 @@ import { aed, Amt, Dirham, Txt } from "../dirham";
 import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
 import { ChallengeCalls, ChallengeFeed, ChallengeLayer, useChallenges, type Challenges } from "./Challenges";
 import { RewardPicker } from "./RewardPicker";
-import { MissionPhotos, PHOTOS_ON } from "./MissionPhotos";
+import { MissionPhotos } from "./MissionPhotos";
+import { useFeature } from "../features";
 import { PronounCard } from "../pronoun";
 import { AgreementCard, RulesBuilder } from "./Rules";
 
@@ -123,7 +124,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1)); }
     finally { setBusy(null); }
   };
-  // Topic challenges: inert unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is on.
+  // Topic challenges: inert unless the moneyChallenges feature is on (features.ts).
   const ch = useChallenges({ api, childId, name, colour, view, say, reload: load });
 
   const mine = mandates.filter((m) => m.childIds.includes(childId));
@@ -758,6 +759,7 @@ function BankBalance({ view, name, api, childId, busy, run }: { view: Capabiliti
 }
 
 function Settings({ view, name, api, childId, mine, busy, run, onPermission, guardianLabel, onSwitchGuardian, onConnectChild, family, me, onWriteRules, onAgree, onGrade }: { view: CapabilitiesView; name: string; api: MoneyApi; childId: string; mine: Mandate[]; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; onPermission: () => void; guardianLabel: string; onSwitchGuardian?: () => void; onConnectChild?: () => void; family: FamilyAgreement | null | undefined; me: string | null; onWriteRules: () => void; onAgree: (f: FamilyAgreement) => void; onGrade: (grade: number) => void }) {
+  const photosOn = useFeature("missionPhotos");
   const [holder, setHolder] = useState(name);
   const [iban, setIban] = useState("");
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
@@ -779,7 +781,7 @@ function Settings({ view, name, api, childId, mine, busy, run, onPermission, gua
       {family !== undefined ? <AgreementCard family={family} me={me} busy={busy === "agree" || busy === "rules"} onWrite={onWriteRules} onAgree={() => { if (family) onAgree(family); }} /> : null}
       {view.grade ? <GradeEditor name={name} grade={view.grade.current} busy={busy === "grade"} onSet={onGrade} check={false} /> : null}
       <PronounCard key={childId} name={name} value={view.pronoun} onSave={async (p) => { await api.setPronoun(childId, p); }} />
-      {PHOTOS_ON ? <MissionPhotos api={api} childId={childId} name={name} /> : null}
+      {photosOn ? <MissionPhotos api={api} childId={childId} name={name} /> : null}
       <div className="pa-card">
         <span className="pa-eyebrow">{name}'s account</span>
         {view.payee && !changing ? (
