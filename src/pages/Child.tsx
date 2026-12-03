@@ -5,7 +5,8 @@
  * or the engine's; every switch is the parent's.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type AccountView, type CapabilitiesView, type CapabilityView, type Mandate, type MoneyApi, type Payment, type Pledge, type PledgeReward, type TopUpRequest, type Transaction, type Verb } from "../api";
+import { ApiError, type AccountView, type AllowanceSchedule, type CapabilitiesView, type CapabilityView, type Mandate, type MoneyApi, type Payment, type Pledge, type PledgeReward, type TopUpRequest, type Transaction, type Verb } from "../api";
+import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
 
 const NAMES: Record<string, string> = { shops: "Shops", online: "Online", transport: "Transport", cash_out: "Cash out", peer_transfer: "Friends", ceiling: "Weekly limit" };
 /** One illustrated object per capability (public/money/art). Sprites stand in until the matched objects are generated. */
@@ -20,7 +21,6 @@ const isCeiling = (c: CapabilityView): boolean => c.capability === "ceiling";
 const whole = (n: number): string => Math.floor(Math.abs(n)).toLocaleString("en-US");
 const fils = (n: number): string => Math.round((Math.abs(n) % 1) * 100).toString().padStart(2, "0");
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const DAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 function dayLabel(iso: string): string {
   const d = new Date(iso); if (Number.isNaN(d.getTime())) return "";
   const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(d); b.setHours(0, 0, 0, 0);
@@ -82,14 +82,14 @@ function CardHero({ frozen }: { frozen: boolean }) {
 }
 
 /** What a parent came to do, one tap from the top: send money, set pocket money, freeze. Each opens inline. */
-function DoRow({ view, childName, busy, onTopUp, onSetAllowance, onClearAllowance, onFreeze }: { view: CapabilitiesView; childName: string; busy: string | null; onTopUp: (amount: number, description: string) => void; onSetAllowance: (amount: number, day: number) => void; onClearAllowance: () => void; onFreeze: (frozen: boolean) => void }) {
+function DoRow({ view, childName, busy, onTopUp, onSetAllowance, onClearAllowance, onFreeze }: { view: CapabilitiesView; childName: string; busy: string | null; onTopUp: (amount: number, description: string) => void; onSetAllowance: (amount: number, when: AllowanceSchedule) => void; onClearAllowance: () => void; onFreeze: (frozen: boolean) => void }) {
   const [open, setOpen] = useState<"send" | "pocket" | null>(null);
   const a = view.allowance ?? null;
   const frozen = view.card?.frozen === true;
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [pAmount, setPAmount] = useState(a ? String(a.amount) : "15");
-  const [pDay, setPDay] = useState(a ? a.dayOfWeek : 5);
+  const [pWhen, setPWhen] = useState<AllowanceSchedule>(a ? scheduleOf(a) : { cadence: "weekly", dayOfWeek: 5 });
   const n = Number(amount), pn = Number(pAmount);
   const ok = amount !== "" && Number.isFinite(n) && n > 0;
   const pok = pAmount !== "" && Number.isFinite(pn) && pn > 0;
@@ -97,7 +97,7 @@ function DoRow({ view, childName, busy, onTopUp, onSetAllowance, onClearAllowanc
     <div>
       <div className="do" style={view.card ? undefined : { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
         <button type="button" className={`do-btn ${open === "send" ? "on" : ""}`} onClick={() => { setOpen(open === "send" ? null : "send"); }}><Obj src={ART_GIFT} size={40} /><b>Send money</b><small>{view.card ? "To the card, now" : `To ${childName}, now`}</small></button>
-        <button type="button" className={`do-btn ${open === "pocket" ? "on" : ""}`} onClick={() => { setOpen(open === "pocket" ? null : "pocket"); }}><Obj src="/money/art/coin-stack.webp" size={40} /><b>Pocket money</b><small>{a ? `AED ${whole(a.amount)} every ${DAYS_LONG[a.dayOfWeek] ?? "week"}` : "Not set"}</small></button>
+        <button type="button" className={`do-btn ${open === "pocket" ? "on" : ""}`} onClick={() => { setOpen(open === "pocket" ? null : "pocket"); }}><Obj src="/money/art/coin-stack.webp" size={40} /><b>Pocket money</b><small>{a ? `AED ${whole(a.amount)} ${allowanceWhen(a)}` : "Not set"}</small></button>
         {view.card ? <button type="button" className={`do-btn ${frozen ? "ice" : ""}`} disabled={busy === "card"} onClick={() => onFreeze(!frozen)}><Obj src={ART_SNOWFLAKE} size={40} /><b>{frozen ? "Unfreeze" : "Freeze"}</b><small>{frozen ? "Card is frozen" : "One tap, at the bank"}</small></button> : null}
       </div>
       {open === "send" ? (
@@ -116,16 +116,26 @@ function DoRow({ view, childName, busy, onTopUp, onSetAllowance, onClearAllowanc
       ) : null}
       {open === "pocket" ? (
         <div className="sheet">
-          <div className="small">Every week on the day you pick, from your account to {childName}'s. Change or stop it any time.</div>
+          <div className="small">{pWhen.cadence === "monthly" ? "Every month on the date you pick" : "Every week on the day you pick"}, from your account to {childName}'s. Change or stop it any time.</div>
+          <div className="actions" style={{ marginTop: 10 }} role="group" aria-label="How often">
+            <button type="button" className={`pill ${pWhen.cadence === "weekly" ? "mint" : "grey"}`} aria-pressed={pWhen.cadence === "weekly"} style={{ cursor: "pointer", padding: "10px 14px", fontSize: 14 }} onClick={() => { setPWhen({ cadence: "weekly", dayOfWeek: 5 }); }}>Every week</button>
+            <button type="button" className={`pill ${pWhen.cadence === "monthly" ? "mint" : "grey"}`} aria-pressed={pWhen.cadence === "monthly"} style={{ cursor: "pointer", padding: "10px 14px", fontSize: 14 }} onClick={() => { setPWhen({ cadence: "monthly", dayOfMonth: 1 }); }}>Every month</button>
+          </div>
           <div className="actions" style={{ marginTop: 10 }}>
-            {[10, 15, 20, 30, 50].map((v) => <button type="button" key={v} className={`pill ${pAmount === String(v) ? "mint" : "grey"}`} style={{ cursor: "pointer", padding: "10px 14px", fontSize: 14 }} onClick={() => { setPAmount(String(v)); }}>AED {v}</button>)}
+            {(pWhen.cadence === "monthly" ? [50, 100, 150, 200] : [10, 15, 20, 30, 50]).map((v) => <button type="button" key={v} className={`pill ${pAmount === String(v) ? "mint" : "grey"}`} style={{ cursor: "pointer", padding: "10px 14px", fontSize: 14 }} onClick={() => { setPAmount(String(v)); }}>AED {v}</button>)}
             <label className="small" style={{ display: "flex", alignItems: "center", gap: 8 }}>AED <input className="limit num" inputMode="decimal" value={pAmount} onChange={(e) => setPAmount(e.target.value)} aria-label="Amount in AED" style={{ width: 90 }} /></label>
           </div>
-          <div className="actions" style={{ marginTop: 10 }}>
-            {DAYS.map((d, i) => <button type="button" key={d} className={`pill ${pDay === i ? "mint" : "grey"}`} style={{ cursor: "pointer", padding: "10px 12px", fontSize: 13 }} onClick={() => { setPDay(i); }}>{d}</button>)}
-          </div>
+          {pWhen.cadence === "weekly" ? (
+            <div className="actions" style={{ marginTop: 10 }}>
+              {DAYS.map((d, i) => <button type="button" key={d} className={`pill ${pWhen.dayOfWeek === i ? "mint" : "grey"}`} style={{ cursor: "pointer", padding: "10px 12px", fontSize: 13 }} onClick={() => { setPWhen({ cadence: "weekly", dayOfWeek: i }); }}>{d}</button>)}
+            </div>
+          ) : (
+            <div className="pa-dates" role="group" aria-label="Which date">
+              {MONTH_DATES.map((n) => <button type="button" key={n} aria-pressed={pWhen.dayOfMonth === n} aria-label={`The ${ordinal(n)}`} onClick={() => { setPWhen({ cadence: "monthly", dayOfMonth: n }); }}>{n}</button>)}
+            </div>
+          )}
           <div className="actions">
-            <button className="btn" disabled={busy === "allowance" || !pok} onClick={() => { onSetAllowance(pn, pDay); setOpen(null); }}>{a ? "Save" : "Start"}: AED {pok ? whole(pn) : "…"} every {DAYS_LONG[pDay]}</button>
+            <button className="btn" disabled={busy === "allowance" || !pok} onClick={() => { onSetAllowance(pn, pWhen); setOpen(null); }}>{a ? "Save" : "Start"}: AED {pok ? whole(pn) : "…"} {whenWords(pWhen)}</button>
             {a ? <button className="btn red" disabled={busy === "allowance"} onClick={() => { onClearAllowance(); setOpen(null); }}>Stop pocket money</button> : null}
             <button className="btn ghost" onClick={() => { setOpen(null); }}>Cancel</button>
           </div>
@@ -716,7 +726,7 @@ export function ChildPage({ api, childId, childName, onSectionSeen }: { api: Mon
     catch (e) { setToast(e instanceof Error ? e.message : "Something went wrong"); }
     finally { setBusy(null); setTimeout(() => { setToast(null); }, 2600); }
   };
-  const setAllowance = (amount: number, day: number) => run("allowance", async () => { const r = await api.setAllowance(childId, amount, day); return `AED ${whole(r.allowance.amount)} every ${DAYS_LONG[r.allowance.dayOfWeek]}`; });
+  const setAllowance = (amount: number, when: AllowanceSchedule) => run("allowance", async () => { const r = await api.setAllowance(childId, amount, when); return `AED ${whole(r.allowance.amount)} ${allowanceWhen(r.allowance)}`; });
   const clearAllowance = () => run("allowance", async () => { await api.clearAllowance(childId); return "Pocket money stopped"; });
   const makePledge = (capability: string, amount: number, note: string, reward: PledgeReward, autoRelease: boolean) => run("pledge", async () => { const r = await api.pledge(childId, capability, amount, note || undefined, reward, autoRelease); return reward.kind === "promise" ? `Promised "${reward.title}" for ${r.pledge.gateName}` : `Pledged AED ${whole(r.pledge.amount)} for ${r.pledge.gateName}`; });
   const releasePledge = (id: string) => run("pledge", async () => { const r = await api.releasePledge(childId, id); return r.pledge.reward?.kind === "promise" ? `Kept: ${r.pledge.reward.title}` : `AED ${whole(r.pledge.amount)} for ${r.pledge.gateName}: see Payments`; });

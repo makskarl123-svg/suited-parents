@@ -43,7 +43,7 @@ export interface TopUpRequest { id: string; childId: string; amount?: number; cu
 
 /* ─── Family Rules: the family's money agreement ─── */
 
-export type RuleType = "pocketMoney" | "parentsCover" | "funBudget" | "saving" | "bigPurchaseWait" | "earningExtra" | "giving" | "custom";
+export type RuleType = "pocketMoney" | "parentsCover" | "funBudget" | "saving" | "bigPurchaseWait" | "earningExtra" | "giving" | "custom" | "leftover";
 /** appliesTo: the children a rule covers; every child in the family when absent. Amounts in dirhams. */
 export type Rule =
   | { type: "pocketMoney"; amount: number; cadence: "weekly" | "monthly"; day: number; appliesTo?: string[] }
@@ -53,7 +53,9 @@ export type Rule =
   | { type: "bigPurchaseWait"; overAmount: number; hours: number; appliesTo?: string[] }
   | { type: "earningExtra"; text: string; appliesTo?: string[] }
   | { type: "giving"; text?: string; percent?: number; appliesTo?: string[] }
-  | { type: "custom"; title: string; text: string; appliesTo?: string[] };
+  | { type: "custom"; title: string; text: string; appliesTo?: string[] }
+  /** What happens to change left from a topic challenge. Set once; every challenge follows it. */
+  | { type: "leftover"; choice: "return" | "keep" | "save"; appliesTo?: string[] };
 /** A saved rule, with its title and the plain sentence both apps show ("AED 50 every Sunday"). */
 export type RuleView = Rule & { id: string; title: string; sentence: string };
 export interface RuleTemplate { type: RuleType; title: string; helper: string; example: Rule }
@@ -70,7 +72,11 @@ export interface FamilyAgreement {
   history: { version: number; savedAt: string; rules: number }[];
 }
 
-export interface Allowance { amount: number; currency: string; dayOfWeek: number; description: string; setBy: string; lastPaidOn?: string | null; next: { on: string; daysUntil: number } }
+/** Pocket money. Weekly on a weekday, or monthly on a date 1 to 28. Older services send no cadence: weekly. */
+export interface Allowance { amount: number; currency: string; cadence?: "weekly" | "monthly"; dayOfWeek: number | null; dayOfMonth?: number | null; schedule?: string; description: string; setBy: string; lastPaidOn?: string | null; next: { on: string; daysUntil: number } }
+export type AllowanceSchedule = { cadence: "weekly"; dayOfWeek: number } | { cadence: "monthly"; dayOfMonth: number };
+/** How parent-facing words refer to a child, when the parent chose. "name": always the name. */
+export type Pronoun = "he" | "she" | "they" | "name";
 /** cheer: no money and no promise; when the child finishes, the parent sends a heart. */
 export type PledgeReward = { kind: "money"; destination: "card" | "jar" | "fund"; jarId?: string } | { kind: "promise"; title: string } | { kind: "cheer" };
 /** What a reward is for: one thread, or every thread in a subject, of the child's grade. */
@@ -102,7 +108,7 @@ export interface PayeeCheck { result: "match" | "probable" | "review" | "no_matc
 export interface Mandate { id: string; guardianId: string; childIds: string[]; provider: string; authorisationUrl: string; status: "pending" | "active" | "paused" | "ended" | "failed"; limits: { currency: string; maxPerPayment: number; maxPerWeek: number; startDate: string; endDate: string }; createdAt: string; updatedAt: string }
 
 /** lessonsCompleted: every lesson the child has finished, from the learning API's reports. Absent from older Money services. */
-export interface CapabilitiesView { childId: string; gateSet: string; lessonsCompleted?: number; capabilities: CapabilityView[]; account?: AccountView | null; requests?: TopUpRequest[]; allowance?: Allowance | null; pledges?: Pledge[]; card?: { frozen: boolean } | null; consent?: { givenAt: string; byGuardianId: string; withdrawnAt: string | null } | null; jars?: Jar[]; fund?: FundView | null; payments?: Payment[]; payee?: Payee | null; bank?: BankView | null; setup?: PaymentSetup }
+export interface CapabilitiesView { childId: string; gateSet: string; lessonsCompleted?: number; displayName?: string; pronoun?: Pronoun | null; capabilities: CapabilityView[]; account?: AccountView | null; requests?: TopUpRequest[]; allowance?: Allowance | null; pledges?: Pledge[]; card?: { frozen: boolean } | null; consent?: { givenAt: string; byGuardianId: string; withdrawnAt: string | null } | null; jars?: Jar[]; fund?: FundView | null; payments?: Payment[]; payee?: Payee | null; bank?: BankView | null; setup?: PaymentSetup }
 
 /** The child's real balance, read from their bank with the account holder's read-only permission. */
 /** matchesAccount false: the account shared at the bank is not the child's account that money is sent to. */
@@ -115,7 +121,7 @@ export interface Snapshot { capability: string; state: CapabilityState; label: s
 export interface AuditEntry { at: string; childId: string; capability?: string; what: string; requestId?: string; actor?: string }
 
 export type Verb = "approve" | "not-yet" | "open-early" | "close" | "reopen";
-export interface ChildSummary { childId: string; displayName: string; gateSet: string }
+export interface ChildSummary { childId: string; displayName: string; gateSet: string; pronoun?: Pronoun | null }
 
 /** A connection a parent started from the code on a child's screen. */
 export interface PairingSummary { id: string; status: "waiting" | "claimed" | "connected" | "declined" | "cancelled" | "expired"; displayName: string; grade: number; expiresAt: string; decidedAt?: string }
@@ -137,7 +143,7 @@ export interface PlanLine { item: string; price: number; qty: number; spotted?: 
 export interface ReceiptItem { name: string; price: number; qty: number }
 export interface CheckLine { item: string; planned?: number; actual?: number; diff?: number; status: "on-plan" | "close" | "over" | "under" | "not-planned" | "not-bought" }
 /** Budget against actual. `notes` are written to the child. */
-export interface ChallengeCheck { lines: CheckLine[]; plannedTotal: number; actualTotal: number; variance: number; withinPlan: boolean; notes: string[]; source: "receipt" | "parent"; at: string }
+export interface ChallengeCheck { lines: CheckLine[]; plannedTotal: number; actualTotal: number; variance: number; withinPlan: boolean; notes: string[]; source: "receipt" | "parent" | "child"; at: string }
 export interface TopicChallenge {
   id: string; childId: string; grade: number; band: string;
   topic: { domain: string; thread: string; title: string };
@@ -167,8 +173,28 @@ export interface TopicChallenge {
   updatedAt: string;
   /** Spotted prices, ready for the plan. */
   prefill: PlanLine[];
+  /** Where the leftover rule came from: this challenge, the family rule, or the default (keep). */
+  leftoverFrom?: "challenge" | "family" | "default";
+  /** practice: after the parent's "Not now". Pretend budget, no money, stars. Absent: real. */
+  mode?: "real" | "practice";
+  /** Which run of this topic's challenge, from 1. */
+  run?: number;
+  suggestAgainAt?: string;
+  declined?: { by: string; at: string; nudgeAt: string };
+  practice?: { stars: 1 | 2 | 3; badge?: "practice-planner" };
+  topicProgress?: { done: number; total: number; complete: boolean };
+  /** Planning waits until the topic's lessons are done. */
+  locked?: boolean;
+  /** The one gentle nudge about a practice, two weeks after "Not now". */
+  nudgeDue?: boolean;
 }
-export interface ChallengesView { childId: string; band: ChallengeBand | null; challenges: TopicChallenge[] }
+/** A topic whose challenge closed a month or more ago: it can run again. */
+export interface ChallengeAgain { domain: string; thread: string; title: string; task: string; lastRun: number; closedAt: string }
+export interface ChallengesView { childId: string; band: ChallengeBand | null; challenges: TopicChallenge[]; again?: ChallengeAgain[] }
+/** The child's voice note: audio (base64), length and transcript. Guardians only; kept 90 days. */
+export interface VoiceNote { mime: string; seconds: number; transcript: string | null; audio: string; createdAt: string; expiresAt: string }
+/** A photo from a verified mission, kept for the child's year in review and profile. `url` expires in minutes. */
+export interface MissionPhoto { conceptId: string; missionName: string; conceptTitle: string; verifiedAt: string; caption: string | null; url: string; urlExpiresAt: string }
 export interface ChallengeOffer { domain: string; thread: string; title?: string; task: string; amount: number; leftoverRule?: LeftoverRule }
 
 export class ApiError extends Error {
@@ -282,8 +308,27 @@ export class MoneyApi {
     return this.call(`/children/${encodeURIComponent(childId)}/requests/${encodeURIComponent(requestId)}/${approve ? "approve" : "decline"}`, { method: "POST", body: JSON.stringify(amount !== undefined ? { amount } : {}) });
   }
 
-  setAllowance(childId: string, amount: number, dayOfWeek: number, description?: string): Promise<{ allowance: Allowance }> {
-    return this.call(`/children/${encodeURIComponent(childId)}/allowance`, { method: "PUT", body: JSON.stringify({ amount, dayOfWeek, ...(description ? { description } : {}) }) });
+  /** Pocket money weekly on a weekday (a number, as before) or on a schedule: weekly, or monthly on a date 1 to 28. */
+  setAllowance(childId: string, amount: number, when: number | AllowanceSchedule, description?: string): Promise<{ allowance: Allowance }> {
+    const s: AllowanceSchedule = typeof when === "number" ? { cadence: "weekly", dayOfWeek: when } : when;
+    return this.call(`/children/${encodeURIComponent(childId)}/allowance`, { method: "PUT", body: JSON.stringify({ amount, ...s, ...(description ? { description } : {}) }) });
+  }
+
+  /** "How should we refer to Omar?" Optional; null clears it (name only). Never asked of the child. */
+  setPronoun(childId: string, pronoun: Pronoun | null): Promise<{ childId: string; pronoun: Pronoun | null }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/pronoun`, { method: "PUT", body: JSON.stringify({ pronoun }) });
+  }
+
+  /** Photos from the child's verified missions, with links that expire in minutes. */
+  missionPhotos(childId: string): Promise<{ photos: MissionPhoto[]; retention: string }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/mission-photos`);
+  }
+
+  /** Delete one mission photo for good. The mission stays done. */
+  async deleteMissionPhoto(childId: string, conceptId: string): Promise<void> {
+    const headers = { "content-type": "application/json", ...(await this.identity.headers()) };
+    const res = await fetch(`${this.base}/children/${encodeURIComponent(childId)}/mission-photos/${encodeURIComponent(conceptId)}`, { method: "DELETE", headers });
+    if (!res.ok) throw new ApiError(res.status, res.statusText);
   }
 
   async clearAllowance(childId: string): Promise<void> {
@@ -368,6 +413,16 @@ export class MoneyApi {
   /** The child's challenges and age band (with the recommended amount). */
   challenges(childId: string): Promise<ChallengesView> {
     return this.call(`/children/${encodeURIComponent(childId)}/challenges`);
+  }
+
+  /** "Not now": the child still gets the topic's challenge, as practice with pretend money. */
+  declineChallenge(childId: string, domain: string, thread: string, task?: string): Promise<{ challenge: TopicChallenge }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges/decline`, { method: "POST", body: JSON.stringify({ domain, thread, ...(task ? { task } : {}) }) });
+  }
+
+  /** The child's voice note on a challenge: audio and transcript. */
+  challengeVoiceNote(childId: string, challengeId: string): Promise<{ voiceNote: VoiceNote }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges/${encodeURIComponent(challengeId)}/voice-note`);
   }
 
   /** Turn a challenge on for a topic, with the amount the parent chose. */

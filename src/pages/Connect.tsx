@@ -12,7 +12,8 @@
  * someone else.
  */
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type MoneyApi } from "../api";
+import { ApiError, type MoneyApi, type Pronoun } from "../api";
+import { PronounPicker } from "../pronoun";
 
 /** The consent the parent agrees to. Bump the version whenever the words below change. */
 export const CONSENT_VERSION = "money-terms-2026-11";
@@ -42,7 +43,22 @@ export function Connect({ api, onConnected, onCancel, first }: { api: MoneyApi; 
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [pronoun, setPronoun] = useState<Pronoun | null>(null);
   const input = useRef<HTMLInputElement>(null);
+
+  /** Save the optional answer, then open the child's money. Never blocks: a failed save just moves on. */
+  const finish = async (name: string): Promise<void> => {
+    setBusy(true);
+    if (pronoun) {
+      try {
+        const kids = (await api.myChildren()).children.filter((k) => k.displayName === name);
+        const kid = kids[kids.length - 1];
+        if (kid) await api.setPronoun(kid.childId, pronoun);
+      } catch { /* optional: Settings has it too */ }
+    }
+    setBusy(false);
+    onConnected(name);
+  };
 
   useEffect(() => { if (step.at === "code") input.current?.focus(); }, [step.at]);
 
@@ -53,7 +69,8 @@ export function Connect({ api, onConnected, onCancel, first }: { api: MoneyApi; 
       void api.myPairings().then(({ pairings }) => {
         const p = pairings[0];
         if (!p) return;
-        if (p.status === "connected") { setStep({ at: "done", name: p.displayName }); setTimeout(() => { onConnected(p.displayName); }, 1600); }
+        // Connected: one optional question (how to refer to the child), then into the app.
+        if (p.status === "connected") setStep({ at: "done", name: p.displayName });
         else if (p.status === "declined") setStep({ at: "declined", name: p.displayName });
         else if (p.status === "expired" || p.status === "cancelled") setStep({ at: "expired", name: p.displayName });
       }).catch(() => undefined);
@@ -158,7 +175,12 @@ export function Connect({ api, onConnected, onCancel, first }: { api: MoneyApi; 
           {step.at === "done" ? (
             <div className="pa-stack">
               <h1 className="pa-h1">You're connected to {step.name}</h1>
-              <p className="pa-muted">Opening {step.name}'s money…</p>
+              <div className="pa-card">
+                <b className="din" style={{ fontSize: 16 }}>How should we refer to {step.name}?</b>
+                <div className="pa-muted" style={{ marginTop: 2 }}>Optional. Only used in what you read here; {step.name} never sees it. You can change it in Settings.</div>
+                <PronounPicker name={step.name} value={pronoun} busy={busy} onPick={setPronoun} />
+              </div>
+              <button type="button" className="pa-btn block" disabled={busy} onClick={() => void finish(step.name)}>{pronoun ? `Continue to ${step.name}'s money` : "Skip for now"}</button>
             </div>
           ) : null}
 
