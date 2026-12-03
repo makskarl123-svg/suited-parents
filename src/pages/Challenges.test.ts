@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { ChallengeCheck } from "../api";
-import { amountOptions, CHALLENGES_ON, clock, howClose, taskWords, voiceNote } from "./Challenges";
+import { amountOptions, clock, howClose, taskWords, voiceNote } from "./Challenges";
+import { buildOverride, featureOn } from "../features";
 
 const check = (plannedTotal: number, actualTotal: number, withinPlan: boolean): ChallengeCheck => ({ lines: [], plannedTotal, actualTotal, variance: Math.round((actualTotal - plannedTotal) * 100) / 100, withinPlan, notes: [], source: "receipt", at: "2026-12-02T10:00:00Z" });
 
 describe("topic challenges", () => {
-  it("is off unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is exactly on", () => {
-    expect(CHALLENGES_ON).toBe(false);
+  it("is off unless the Money service says so, or VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is exactly on", () => {
+    expect(featureOn("moneyChallenges")).toBe(false);
+    expect(buildOverride("moneyChallenges", { VITE_MONEY_CHALLENGES: "on" })).toBe(true);
+    expect(buildOverride("moneyChallenges", { VITE_TOPIC_CHALLENGES: "on" })).toBe(true);
+    expect(buildOverride("moneyChallenges", { VITE_MONEY_CHALLENGES: "yes" })).toBe(false);
   });
 
   it("offers the recommended amount and two steps up, sized by band", () => {
