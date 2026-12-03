@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChallengeCheck } from "../api";
-import { amountOptions, CHALLENGES_ON, clock, howClose, taskWords, voiceNote } from "./Challenges";
+import { amountOptions, CHALLENGES_ON, clock, howClose, taskWords, voiceNote, wordsOf } from "./Challenges";
 
 const check = (plannedTotal: number, actualTotal: number, withinPlan: boolean): ChallengeCheck => ({ lines: [], plannedTotal, actualTotal, variance: Math.round((actualTotal - plannedTotal) * 100) / 100, withinPlan, notes: [], source: "receipt", at: "2026-12-02T10:00:00Z" });
 
@@ -29,6 +29,24 @@ describe("topic challenges", () => {
     expect(taskWords("A picnic").the).toBe("the picnic");
     expect(taskWords("Weekly snacks").a).toBe("weekly snacks");
     expect(taskWords("Eid lunch")).toEqual({ core: "Eid lunch", a: "an Eid lunch", the: "the Eid lunch" });
+  });
+
+  it("drops a leading verb and possessive, so a task that is already a sentence reads once", () => {
+    expect(taskWords("Plan a family dinner")).toEqual({ core: "family dinner", a: "a family dinner", the: "the family dinner" });
+    expect(taskWords("Plan my birthday party").the).toBe("the birthday party");
+    expect(taskWords("cook our Friday breakfast").core).toBe("Friday breakfast");
+    expect(taskWords("Organise the picnic").the).toBe("the picnic");
+    expect(taskWords("Organize his party").a).toBe("a party");
+    expect(taskWords("Host Eid lunch").a).toBe("an Eid lunch");
+    expect(taskWords("Run").core).toBe("Run");
+    expect(taskWords("Planning ahead").core).toBe("Planning ahead");
+  });
+
+  it("puts a library challenge's title in a sentence", () => {
+    expect(wordsOf({ task: "Birthday present for a friend: Zaid", libraryId: "birthday-present", topic: { domain: "LB", thread: "birthday-present", title: "Birthday present for a friend" } }).the).toBe("the birthday present for a friend");
+    expect(wordsOf({ task: "x", libraryId: "eid-budget", topic: { domain: "LB", thread: "eid-budget", title: "Eid budget" } }).a).toBe("an Eid budget");
+    expect(wordsOf({ task: "x", libraryId: "party", topic: { domain: "LB", thread: "party", title: "Plan my birthday party" } }).the).toBe("the birthday party");
+    expect(wordsOf({ task: "Family dinner", topic: { domain: "FL", thread: "MB", title: "Money basics" } }).the).toBe("the family dinner");
   });
 
   it("says how close the spend came to the plan, kindly", () => {

@@ -1,0 +1,214 @@
+/*
+ * The Challenge Library, the parent's side (behind VITE_CHALLENGE_LIBRARY). From the
+ * approved prototype (suited-marketing fintech/screens/challenge-library) in the
+ * parents' calm chrome: white cards on the light ground, generous spacing, the kind
+ * colours (topic green, life blue, seasonal orange, goal yellow) only as accents.
+ * Every rule starts with .pa so it sits beside premium.css and challenges.css.
+ */
+
+/* The page over the app: a back button and a title, nothing else on top. */
+.pa .lb .pa-fp-in { background: var(--page); }
+.pa .lb-top { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; padding-top: max(16px, env(safe-area-inset-top, 0px)); }
+.pa .lb-back { width: 40px; height: 40px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; flex: none; color: var(--ink); }
+.pa .lb-top h2 { font-family: "DIN Round", sans-serif; font-size: 22px; line-height: 1.08; margin: 0; letter-spacing: -.01em; }
+.pa .lb-top small { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 600; margin-top: 2px; }
+.pa .lb-scroll { display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; padding: 4px 16px 28px; }
+
+/* Filters: kind (with its dot) and grade, the child's band first. */
+.pa .lb-seg { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.pa .lb-seg::-webkit-scrollbar { display: none; }
+.pa .lb-fchip { height: 34px; padding: 0 12px; border-radius: 99px; background: var(--surface); font-weight: 700; font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line); flex: none; }
+.pa .lb-fchip[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+.pa .lb-fchip i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.pa .lb-fchip small { font-size: 11px; opacity: .65; font-weight: 800; }
+.pa .lb-count { font-size: 12.5px; color: var(--ink-2); font-weight: 700; padding: 0 4px; margin-bottom: -4px; }
+
+/* The flagship on top. */
+.pa .lb-flag { background: var(--beetle); color: #2E1050; border-radius: 26px; padding: 16px 16px 14px; position: relative; overflow: hidden; text-align: left; display: block; width: 100%; }
+.pa .lb-flag .fk { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+.pa .lb-flag b { display: block; font-family: "DIN Round", sans-serif; font-size: 22px; line-height: 1.08; margin-top: 4px; max-width: 200px; }
+.pa .lb-flag p { margin: 6px 0 0; font-size: 13px; line-height: 1.4; max-width: 190px; font-weight: 600; }
+.pa .lb-flag .big { position: absolute; right: -6px; top: 10px; width: 112px; height: 112px; }
+.pa .lb-flag .go { display: inline-flex; margin-top: 10px; height: 32px; align-items: center; padding: 0 14px; border-radius: 99px; background: var(--surface); color: var(--ink); font-weight: 800; font-size: 13px; }
+
+/* The cards: icon, level, title, state, amount guide. */
+.pa .lb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pa .lb-card { background: var(--surface); border-radius: 20px; padding: 11px 11px 10px; display: flex; flex-direction: column; gap: 7px; text-align: left; min-height: 150px; position: relative; transition: transform .15s; }
+.pa .lb-card:active { transform: scale(.98); }
+.pa .lb-card .ic { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; }
+.pa .lb-card b { font-family: "DIN Round", sans-serif; font-size: 14.5px; line-height: 1.15; padding-right: 4px; }
+.pa .lb-card .lm { font-size: 11.5px; color: var(--ink-2); font-weight: 700; margin-top: auto; line-height: 1.3; }
+.pa .lb-card .lv { position: absolute; right: 10px; top: 11px; font-size: 10.5px; font-weight: 800; color: var(--ink-2); }
+.pa .lb-card .why { font-size: 11px; color: var(--ink-3); font-weight: 600; line-height: 1.3; }
+.pa .lb-stp { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 7px; border-radius: 99px; font-size: 10.5px; font-weight: 800; align-self: flex-start; max-width: 100%; }
+.pa .lb-stp.done { background: #EAF8DD; color: #2F6B00; }
+.pa .lb-stp.active { background: #DDF4FF; color: #05324A; }
+.pa .lb-stp.open { box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink); }
+.pa .lb-stp.soon { background: #FFF0DB; color: #9A5200; }
+.pa .lb-stp.locked, .pa .lb-stp.off { background: var(--wash); color: var(--ink-2); }
+
+/* A row that opens something: seasons, the story. */
+.pa .lb-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 20px; background: var(--surface); }
+.pa .lb-row.flat { padding: 10px 0 0; background: none; border-radius: 0; }
+.pa .lb-row .ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.pa .lb-row b { display: block; font-family: "DIN Round", sans-serif; font-size: 15.5px; }
+.pa .lb-row small { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 600; margin-top: 1px; line-height: 1.35; }
+.pa .lb-row svg:last-child { color: var(--ink-3); flex: none; }
+
+/* The assign sheet: one job, one primary action. */
+.pa .lb-scrim { z-index: 26; }
+.pa .lb-sheet { z-index: 27; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; }
+.pa .lb-sheet .grab { margin-bottom: 2px; }
+.pa .lb-sheet .pa-amounts, .pa .lb-sheet .pa-err, .pa .lb-sheet .pa-link, .pa .lb-sheet .pa-sentok { margin-top: 0; }
+.pa .lb-sheet .pa-btn.block { margin-top: 2px !important; }
+.pa .lb-dhead { display: flex; gap: 12px; align-items: center; }
+.pa .lb-dhead .ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; flex: none; }
+.pa .lb-dhead h3 { text-align: left; margin: 0; font-size: 21px; line-height: 1.1; }
+.pa .lb-dhead small { display: block; font-size: 12px; color: var(--ink-2); font-weight: 700; margin-top: 3px; }
+.pa .lb-asked { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; color: var(--ink-2); background: #DDF4FF; border-radius: 14px; padding: 8px 10px; }
+.pa .lb-asked .pa-av { margin: 0; }
+.pa .lb-dsec { font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 14px; margin-bottom: -6px; color: var(--ink); }
+.pa .lb-dtext { font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.pa .lb-lessons { display: flex; flex-wrap: wrap; gap: 5px; }
+.pa .lb-lessons .lchip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 9px; border-radius: 9px; background: var(--wash); font-size: 11.5px; font-weight: 700; }
+.pa .lb-lessons code { font-family: inherit; font-weight: 800; color: var(--ink-2); font-size: 10.5px; }
+.pa .lb-ladder { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.pa .lb-ladder span { padding: 3px 8px; border-radius: 99px; background: var(--wash); }
+.pa .lb-ladder span.me { background: var(--ink); color: #fff; }
+.pa .lb-field { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--wash); border-radius: 14px; padding: 10px 12px; font-size: 13.5px; min-height: 44px; }
+.pa .lb-field.top { align-items: flex-start; }
+.pa .lb-field > span { color: var(--ink-2); font-weight: 700; font-size: 12px; flex: none; }
+.pa .lb-field b { font-family: "DIN Round", sans-serif; font-size: 14.5px; text-align: right; }
+.pa .lb-field b.sm { font-family: "Manrope", sans-serif; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.pa .lb-input input, .pa .lb-input textarea { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 15px; color: var(--ink); text-align: right; padding: 0; outline: none; resize: none; }
+.pa .lb-input input::placeholder, .pa .lb-input textarea::placeholder { color: var(--ink-3); font-weight: 600; }
+.pa .lb-input:focus-within { box-shadow: inset 0 0 0 2px var(--ink); }
+.pa .lb-input .cin { display: inline-flex; align-items: center; gap: 2px; flex: 1; justify-content: flex-end; font-family: "DIN Round", sans-serif; font-weight: 700; }
+.pa .lb-input .cin input { max-width: 120px; }
+.pa .lb-area { align-items: flex-start; }
+.pa .lb-area textarea { text-align: left; font-family: "Manrope", sans-serif; font-size: 14px; line-height: 1.4; }
+.pa .lb-amts .pa-amt.sm { font-size: 13px; font-family: "Manrope", sans-serif; font-weight: 800; }
+.pa .lb-rules { display: grid; gap: 7px; }
+.pa .lb-rules .rl { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; color: var(--ink); }
+.pa .lb-rules .rl i { width: 18px; height: 18px; border-radius: 6px; background: var(--brand); display: grid; place-items: center; flex: none; margin-top: 1px; }
+.pa .lb-rules .rl span { flex: 1; min-width: 0; }
+.pa .lb-rules .rl em { font-style: normal; color: var(--ink-2); font-size: 11px; font-weight: 800; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+
+/* Today cards. */
+.pa .lb-quote { margin-top: 10px; padding: 10px 12px; border-radius: 16px; background: var(--wash); font-size: 14.5px; line-height: 1.4; color: var(--ink); }
+.pa .lb-askrow { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.pa .lb-askrow .ic { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex: none; }
+.pa .lb-askrow b { display: block; font-size: 13px; font-weight: 800; }
+.pa .lb-askrow small { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 600; }
+.pa .lb-party { background: var(--beetle); }
+.pa .lb-party .pa-lr b.lb-plain { font-family: "DIN Round", sans-serif; font-size: 13px; }
+.pa .lb-cmp { font-size: 11.5px; font-weight: 800; color: #2E1050; margin-top: 8px; line-height: 1.4; }
+.pa .lb-track { margin-top: 12px; padding: 12px; border-radius: 18px; background: var(--wash); }
+.pa .lb-track-h { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.pa .lb-track-h b { font-family: "DIN Round", sans-serif; font-size: 20px; color: var(--ink); }
+.pa .lb-track-h > span { font-size: 12.5px; color: var(--ink-2); font-weight: 700; }
+.pa .lb-bar { position: relative; height: 10px; border-radius: 99px; background: var(--surface); margin-top: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.pa .lb-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; transition: width .6s cubic-bezier(.2, .9, .3, 1); }
+.pa .lb-bar i.plan { background: #E9D5FF; }
+.pa .lb-bar i.got { background: var(--beetle); }
+.pa .lb-parts { margin-top: 10px; }
+.pa .lb-parts .pa-lr { align-items: center; }
+.pa .lb-pr { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.pa .lb-pr .pa-chip { height: 20px; font-size: 11px; padding: 0 8px; }
+.pa .lb-goal { background: var(--bee); min-height: 126px; color: #4A3A00; }
+.pa .lb-goal .art { position: absolute; right: 8px; top: 10px; width: 116px; }
+.pa .lb-goal .nums { max-width: 160px; position: relative; }
+.pa .lb-goal .nums small { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; }
+.pa .lb-goal .nums b { display: block; font-size: 28px; line-height: 1.1; margin-bottom: 4px; }
+.pa .lb-goal .nums b.sm { font-size: 22px; }
+.pa .lb-split, .pa .lb-gbar { display: flex; height: 16px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, .45); gap: 2px; margin-top: 10px; position: relative; }
+.pa .lb-split i, .pa .lb-gbar i { display: block; height: 100%; transition: width .8s cubic-bezier(.2, .9, .3, 1); }
+.pa .lb-gbar i { background: #111A14; border-radius: 99px; }
+.pa .lb-entry .pa-say { font-size: 19px; }
+
+/* Seasons. */
+.pa .lb-grp { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 4px 4px -4px; }
+.pa .lb-rows { padding: 4px 14px; }
+.pa .lb-srow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1.5px solid var(--line); }
+.pa .lb-srow:first-child { border-top: 0; }
+.pa .lb-srow .ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.pa .lb-srow .t { flex: 1; min-width: 0; }
+.pa .lb-srow .t b { display: block; font-family: "DIN Round", sans-serif; font-size: 15px; line-height: 1.15; }
+.pa .lb-srow .t small { display: block; font-size: 12px; color: var(--ink-2); font-weight: 600; margin-top: 1px; }
+.pa .lb-srow .pa-switch[aria-checked="true"] { background: var(--brand); }
+
+/* The money story. */
+.pa .lb-feeds { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 99px; background: var(--surface); font-size: 11.5px; font-weight: 800; color: var(--ink); }
+.pa .lb-insh { font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 22px; line-height: 1.12; margin-top: 4px; letter-spacing: -.01em; }
+.pa .lb-chart { padding: 14px 12px 10px; position: relative; overflow: visible; }
+.pa .lb-chart > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pa .lb-tip { position: absolute; z-index: 4; top: 8px; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 12px; padding: 7px 9px; font-size: 11.5px; line-height: 1.35; font-weight: 600; width: 176px; pointer-events: none; box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .5); }
+.pa .lb-tip b { font-family: "DIN Round", sans-serif; font-size: 12.5px; display: block; }
+.pa .lb-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pa .lb-tiles .tl { background: var(--surface); border-radius: 20px; padding: 12px; display: grid; gap: 4px; align-content: start; }
+.pa .lb-tiles .k { font-size: 11.5px; font-weight: 800; color: var(--ink-2); }
+.pa .lb-tiles .v { font-family: "DIN Round", sans-serif; font-weight: 700; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+.pa .lb-tiles .d { font-size: 11.5px; color: var(--ink-2); line-height: 1.35; font-weight: 600; }
+.pa .lb-tiles .d b { color: #2F6B00; }
+.pa .lb-tline { position: relative; padding-left: 18px; margin-top: 8px; }
+.pa .lb-tline::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+.pa .lb-tline .tli { position: relative; display: flex; gap: 8px; align-items: center; padding: 7px 0; font-size: 13px; }
+.pa .lb-tline .tli::before { content: ""; position: absolute; left: -17px; top: 50%; margin-top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--kd, var(--brand)); box-shadow: 0 0 0 3px var(--surface); }
+.pa .lb-tline .dt { width: 46px; flex: none; color: var(--ink-2); font-weight: 700; font-size: 11.5px; }
+.pa .lb-tline .nm { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa .lb-tline .res { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 99px; white-space: nowrap; background: var(--wash); color: var(--ink-2); flex: none; }
+.pa .lb-tline .res.good { background: #EAF8DD; color: #2F6B00; }
+.pa .lb-tline .res.mid { background: #FFF5D1; color: #6B5300; }
+.pa .lb-tline .res.over { background: #FFF0DB; color: #9A5200; }
+.pa .lb-wrapped { background: #1D1530; color: #fff; border-radius: 26px; padding: 16px; }
+.pa .lb-wrapped .wk { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #E3C6FF; }
+.pa .lb-wrapped .wh { display: grid; gap: 8px; margin-top: 10px; }
+.pa .lb-wrapped .wi { background: rgba(255, 255, 255, .08); border-radius: 16px; padding: 10px 12px; font-size: 13px; line-height: 1.35; }
+.pa .lb-wrapped .wi b { display: block; font-family: "DIN Round", sans-serif; font-size: 17px; color: var(--bee); }
+.pa .lb-next { font-size: 17px; }
+.pa .lb-next b { font-weight: 700; }
+.pa .lb-input input:focus-visible, .pa .lb-input textarea:focus-visible { outline: none; }
+
+/* Lane H's shared simulated note (src/simulated.tsx); the same rules as its premium.css, so the two merge cleanly. */
+.pa-simnote { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ink-2); background: var(--wash); border-radius: 999px; padding: 5px 10px 5px 9px; }
+.pa-simnote i { width: 7px; height: 7px; border-radius: 50%; background: var(--humpback); flex: none; }
+
+/* Touch targets: 44px everywhere a finger lands. */
+.pa .lb-fchip { min-height: 44px; }
+.pa .lb-back { width: 44px; height: 44px; }
+.pa .lb-hit { min-height: 44px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+.pa .lb-sheet .lb-hit { margin: 0 auto; }
+
+/* iPad portrait and up: a wider page, bigger cards, sheets as centred dialogs. */
+@media (min-width: 700px) {
+  .pa .lb .pa-fp-in { top: 24px; bottom: 24px; width: min(760px, calc(100% - 48px)); border-radius: 32px; overflow: hidden; }
+  .pa .lb-top { padding: 22px 28px 12px; }
+  .pa .lb-top h2 { font-size: 26px; }
+  .pa .lb-top small { font-size: 13.5px; }
+  .pa .lb-scroll { padding: 6px 28px 36px; gap: 14px; }
+  .pa .lb-seg { margin: 0 -28px; padding: 0 28px; }
+  .pa .lb-grid { gap: 12px; }
+  .pa .lb-card { min-height: 178px; padding: 14px 14px 12px; border-radius: 22px; gap: 9px; }
+  .pa .lb-card .ic { width: 52px; height: 52px; border-radius: 16px; }
+  .pa .lb-card .ic svg { width: 36px; height: 36px; }
+  .pa .lb-card b { font-size: 16px; }
+  .pa .lb-card .lm { font-size: 12.5px; }
+  .pa .lb-flag { padding: 22px 24px 20px; border-radius: 30px; }
+  .pa .lb-flag b { font-size: 28px; max-width: 360px; }
+  .pa .lb-flag p { font-size: 14.5px; max-width: 360px; }
+  .pa .lb-flag .big { width: 150px; height: 150px; right: 18px; top: 14px; }
+  .pa .lb-flag .big svg { width: 150px; height: 150px; }
+  .pa .lb-sheet { top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(600px, calc(100% - 48px)); max-height: 86vh; border-radius: 28px; padding: 22px 24px 24px; animation: pa-fade .2s ease both; }
+  .pa .lb-sheet .grab { display: none; }
+  .pa .lb-tiles { grid-template-columns: repeat(4, 1fr); }
+  .pa .lb-chart > svg { max-height: 220px; }
+}
+/* iPad landscape and laptop: the library uses the room, three or four across; reading pages stay a comfortable width. */
+@media (min-width: 1000px) {
+  .pa .lb .pa-fp-in { width: min(1120px, calc(100% - 64px)); }
+  .pa .lb-grid { grid-template-columns: repeat(3, 1fr); }
+  .pa .lb-scroll.narrow { width: 100%; max-width: 760px; margin: 0 auto; }
+}
+@media (min-width: 1100px) {
+  .pa .lb-grid { grid-template-columns: repeat(4, 1fr); }
+}
