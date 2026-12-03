@@ -3,6 +3,8 @@
  * Identity is supplied by the caller as headers: a Clerk bearer token in
  * production, the x-guardian-id header in development.
  */
+import { noteAnswer } from "./simulated";
+
 export type CapabilityState = "Locked" | "Earned" | "Requested" | "Held" | "Active" | "ActiveByParent" | "Closed" | "PendingBank";
 
 export interface Limit { currency: string; perWeek: number }
@@ -101,7 +103,7 @@ export interface PayeeCheck { result: "match" | "probable" | "review" | "no_matc
 /** A standing permission at the parent's bank for Suited to send money to their children's accounts within limits. */
 export interface Mandate { id: string; guardianId: string; childIds: string[]; provider: string; authorisationUrl: string; status: "pending" | "active" | "paused" | "ended" | "failed"; limits: { currency: string; maxPerPayment: number; maxPerWeek: number; startDate: string; endDate: string }; createdAt: string; updatedAt: string }
 
-export interface CapabilitiesView { childId: string; gateSet: string; capabilities: CapabilityView[]; account?: AccountView | null; requests?: TopUpRequest[]; allowance?: Allowance | null; pledges?: Pledge[]; card?: { frozen: boolean } | null; consent?: { givenAt: string; byGuardianId: string; withdrawnAt: string | null } | null; jars?: Jar[]; fund?: FundView | null; payments?: Payment[]; payee?: Payee | null; bank?: BankView | null; setup?: PaymentSetup }
+export interface CapabilitiesView { childId: string; gateSet: string; capabilities: CapabilityView[]; account?: AccountView | null; requests?: TopUpRequest[]; allowance?: Allowance | null; pledges?: Pledge[]; card?: { frozen: boolean } | null; consent?: { givenAt: string; byGuardianId: string; withdrawnAt: string | null } | null; jars?: Jar[]; fund?: FundView | null; payments?: Payment[]; payee?: Payee | null; bank?: BankView | null; setup?: PaymentSetup; simulated?: boolean }
 
 /** The child's real balance, read from their bank with the account holder's read-only permission. */
 /** matchesAccount false: the account shared at the bank is not the child's account that money is sent to. */
@@ -185,9 +187,12 @@ export class MoneyApi {
     if (!res.ok) {
       let msg = res.statusText;
       try { msg = ((await res.json()) as { error?: string }).error ?? msg; } catch { /* keep statusText */ }
+      noteAnswer(null, undefined); // an error is never a simulated success
       throw new ApiError(res.status, msg);
     }
-    return (await res.json()) as T;
+    const body = (await res.json()) as T;
+    noteAnswer(res.headers.get("x-suited-simulated"), body);
+    return body;
   }
 
   myChildren(): Promise<{ guardianId: string; children: ChildSummary[] }> {
@@ -207,6 +212,11 @@ export class MoneyApi {
   /** Connections this parent started: waiting for the child to say yes, or finished. */
   myPairings(): Promise<{ pairings: PairingSummary[] }> {
     return this.call("/me/pairings");
+  }
+
+  /** Lean simulator only (tester families): a card payment at a shop, as the child's bank would post it. */
+  simulatedSpend(childId: string, amount: number, description: string): Promise<{ transaction?: Transaction; error?: string; decline?: Decline | null; account: AccountView | null }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/lean-sim/spend`, { method: "POST", body: JSON.stringify({ amount, description, control: "pos" }) });
   }
 
   capabilities(childId: string): Promise<CapabilitiesView> {
