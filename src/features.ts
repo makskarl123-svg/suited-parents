@@ -34,6 +34,7 @@ export const FEATURE_VITE = {
   familySimple: "VITE_FAMILY_SIMPLE",
   pathHome: "VITE_PATH_HOME",
   badgeShelf: "VITE_BADGE_SHELF",
+  parentBilling: "VITE_PARENT_BILLING",
 } as const;
 
 export type FeatureName = keyof typeof FEATURE_VITE;
