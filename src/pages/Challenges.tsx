@@ -7,17 +7,19 @@
  * cheers. Task money (blue) is the family's money to practise with; reward money
  * (yellow) is the child's to keep.
  *
- * Behind VITE_TOPIC_CHALLENGES=on. With the flag off nothing here renders and no
+ * Behind VITE_MONEY_CHALLENGES=on, the same flag name as the learner app (the old
+ * VITE_TOPIC_CHALLENGES still works until the flag is on everywhere). With it off nothing here renders and no
  * challenge call is made. A Money service without the routes (404) is quiet too.
  * Family.tsx only hooks these in: useChallenges, ChallengeCalls (Your call),
  * ChallengeFeed (what is happening), ChallengeLayer (banner and sheets).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CapabilitiesView, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge } from "../api";
+import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge, VoiceNote } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
+import { refer, type Refer } from "../pronoun";
 import "../challenges.css";
 
-export const CHALLENGES_ON = (import.meta.env["VITE_TOPIC_CHALLENGES"] as string | undefined) === "on";
+export const CHALLENGES_ON = ((import.meta.env["VITE_MONEY_CHALLENGES"] ?? import.meta.env["VITE_TOPIC_CHALLENGES"]) as string | undefined) === "on";
 
 const FRANK = "/family/frank.webp";
 const BAG = "/money/art/bag.webp";
@@ -86,6 +88,9 @@ const store = {
   set(k: string, v: string): void { try { localStorage.setItem(k, v); } catch { /* private window: fine */ } },
 };
 const notNowKey = (childId: string, domain: string, thread: string): string => `suited.challenge.notnow.${childId}.${domain}.${thread}`;
+const againKey = (childId: string, a: ChallengeAgain): string => `suited.challenge.again.${childId}.${a.domain}.${a.thread}.${a.closedAt}`;
+const nudgeKey = (id: string): string => `suited.challenge.nudged.${id}`;
+const isPractice = (c: TopicChallenge): boolean => c.mode === "practice";
 const SEEN_KEY = "suited.challenges.seen.v1";
 const isActive = (c: TopicChallenge): boolean => c.status !== "closed" && c.status !== "cancelled";
 const sentOf = (c: TopicChallenge): number => (c.approval?.payMode === "send" ? c.approval.sendAmount : 0);
@@ -99,8 +104,16 @@ export interface Challenges {
   /** Flag on and the Money service has challenges for this child's grade. */
   available: boolean;
   api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null;
+  /** How to refer to the child the second time in a sentence (the parent's choice; the name otherwise). */
+  r: Refer;
   data: ChallengesView | null; goals: Goals | null;
   suggestion: { domain: GoalsDomain; thread: GoalsThread } | null;
+  /** A topic whose challenge closed a month or more ago: run it again? */
+  again: ChallengeAgain | null;
+  /** Practices whose one gentle nudge is due (two weeks after "Not now"). */
+  nudges: TopicChallenge[];
+  /** Hide a suggestion or nudge on this device. */
+  dismiss: (key: string) => void;
   /** What needs the parent: the suggestion, a plan to approve, a refused payment, a receipt to type in. */
   count: number;
   justOn: string | null;
@@ -113,6 +126,8 @@ export interface Challenges {
   turnOn: (offer: ChallengeOffer, done?: () => void) => Promise<void>;
   notNow: (domain: string, thread: string) => void;
   start: () => void;
+  againKey: (a: ChallengeAgain) => string;
+  nudgeKey: (id: string) => string;
 }
 
 /** Everything challenge-shaped for one child. Calls nothing while the flag is off. */
@@ -198,15 +213,18 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
     const next = goals.nextUp?.domain === "FL" ? fl.threads.find((t) => t.code === goals.nextUp?.thread) : undefined;
     const thread = fl.threads.find((t) => t.done > 0 && t.done < t.total) ?? next;
     if (!thread) return null;
-    // One challenge per topic: once there is one (going, done or called off), it isn't suggested again.
+    // One challenge per topic: once there is one (going, practising, done or called off), it isn't suggested here.
+    // A finished one comes back a month later as "run it again" (data.again).
     if (data.challenges.some((c) => c.topic.domain === "FL" && c.topic.thread === thread.code)) return null;
     if (dismissTick >= 0 && store.get(notNowKey(childId, "FL", thread.code))) return null;
     return { domain: fl, thread };
   }, [data, goals, childId, dismissTick]);
 
-  const list = data?.challenges ?? [];
-  const count = (suggestion ? 1 : 0)
-    + list.filter((c) => c.status === "planned").length
+  const list = useMemo(() => data?.challenges ?? [], [data]);
+  const again = useMemo(() => (data?.again ?? []).find((a) => dismissTick >= 0 && !store.get(againKey(childId, a)) && !list.some((c) => isActive(c) && c.topic.domain === a.domain && c.topic.thread === a.thread)) ?? null, [data, childId, dismissTick, list]);
+  const nudges = list.filter((c) => isPractice(c) && c.nudgeDue && dismissTick >= 0 && !store.get(nudgeKey(c.id)));
+  const count = (suggestion ? 1 : 0) + (again ? 1 : 0) + nudges.length
+    + list.filter((c) => c.status === "planned" && !isPractice(c)).length
     + list.filter((c) => c.status === "receiptSubmitted" && !!c.receiptProblem).length
     + list.filter((c) => c.status === "approved" && c.payment?.status === "failed").length;
 
@@ -243,12 +261,28 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
 
   return {
     available: CHALLENGES_ON && !!data?.band,
-    api, childId, name, colour, view, data, goals, suggestion,
+    api, childId, name, colour, view, data, goals, suggestion, again, nudges,
+    r: refer(name, view?.pronoun),
+    dismiss: (key) => { store.set(key, new Date().toISOString()); setDismissTick((n) => n + 1); },
+    againKey: (a) => againKey(childId, a),
+    nudgeKey,
     count: CHALLENGES_ON ? count : 0,
     justOn, busy, sheet, setSheet, banner,
     dismissBanner: () => { setBanner(null); },
     act, turnOn,
-    notNow: (domain, thread) => { store.set(notNowKey(childId, domain, thread), new Date().toISOString()); setDismissTick((n) => n + 1); sayRef.current("Not now. Start one any time from Give"); },
+    // "Not now": the child still gets the challenge as practice (pretend money, no money moves), and the
+    // decline is recorded by the Money service. An older service without it: hide the suggestion here.
+    notNow: (domain, thread) => {
+      setBusy("ch-not-now");
+      api.declineChallenge(childId, domain, thread, TASKS[0]).then((r) => {
+        setData((d) => (d ? { ...d, challenges: [...d.challenges, r.challenge] } : d));
+        statuses.current.set(r.challenge.id, r.challenge.status);
+        sayRef.current(`Not now. ${nameRef.current} can still try it as practice, with pretend money`);
+      }, () => {
+        store.set(notNowKey(childId, domain, thread), new Date().toISOString()); setDismissTick((n) => n + 1);
+        sayRef.current("Not now. Start one any time from Give");
+      }).finally(() => { setBusy(null); });
+    },
     start: () => { setSheet({ kind: "start" }); },
   };
 }
@@ -315,7 +349,9 @@ export function ChallengeCalls({ ch }: { ch: Challenges }) {
     <>
       {fresh ? <OnCard ch={ch} c={fresh} /> : null}
       {ch.suggestion ? <TurnOnCard key={`${ch.childId}-${ch.suggestion.thread.code}`} ch={ch} s={ch.suggestion} /> : null}
-      {list.filter((c) => c.status === "planned").map((c) => <ApproveCard key={c.id} ch={ch} c={c} />)}
+      {!ch.suggestion && ch.again ? <AgainCard key={`${ch.childId}-again-${ch.again.thread}`} ch={ch} a={ch.again} /> : null}
+      {ch.nudges.map((c) => <NudgeCard key={`nudge-${c.id}`} ch={ch} c={c} />)}
+      {list.filter((c) => c.status === "planned" && !isPractice(c)).map((c) => <ApproveCard key={c.id} ch={ch} c={c} />)}
       {list.filter((c) => c.status === "approved" && c.payment?.status === "failed").map((c) => <FailedCard key={c.id} ch={ch} c={c} />)}
       {list.filter((c) => c.status === "receiptSubmitted" && c.receiptProblem).map((c) => <ReceiptProblemCard key={c.id} ch={ch} c={c} />)}
     </>
@@ -341,10 +377,57 @@ function TurnOnCard({ ch, s }: { ch: Challenges; s: { domain: GoalsDomain; threa
       </div>
       {other ? <OtherAmount onChange={setAmount} focus /> : null}
       <div className="pa-acts">
-        <button type="button" className="pa-btn grow" disabled={!ok || ch.busy === "ch-on"} onClick={() => { if (ok) void ch.turnOn({ domain: s.domain.code, thread: s.thread.code, task: TASKS[0] ?? "Family dinner", amount, leftoverRule: "keep" }); }}>Turn on</button>
-        <button type="button" className="pa-btn ghost" onClick={() => { ch.notNow(s.domain.code, s.thread.code); }}>Not now</button>
+        <button type="button" className="pa-btn grow" disabled={!ok || ch.busy === "ch-on"} onClick={() => { if (ok) void ch.turnOn({ domain: s.domain.code, thread: s.thread.code, task: TASKS[0] ?? "Family dinner", amount }); }}>Turn on</button>
+        <button type="button" className="pa-btn ghost" disabled={ch.busy === "ch-not-now"} onClick={() => { ch.notNow(s.domain.code, s.thread.code); }}>Not now</button>
       </div>
-      <div className="pa-fine">{ch.name} sees the goal now. You still approve {ch.name}'s budget and the payment at the end.</div>
+      <div className="pa-fine">{ch.name} sees the goal now and plans once the lessons are done. You still approve {ch.r.their} budget and the payment at the end. Not now? {ch.name} can still try it as practice, with pretend money.</div>
+    </article>
+  );
+}
+
+/** A month after a challenge closed: run it again, with what it cost last time as the starting amount. */
+function AgainCard({ ch, a }: { ch: Challenges; a: ChallengeAgain }) {
+  const last = (ch.data?.challenges ?? []).filter((c) => c.topic.domain === a.domain && c.topic.thread === a.thread && c.status === "closed").pop();
+  const rec = last?.mode === "practice" ? ch.data?.band?.recommendedAmount ?? 100 : last?.amount ?? ch.data?.band?.recommendedAmount ?? 100;
+  const opts = amountOptions(rec);
+  const [amount, setAmount] = useState<number | null>(rec);
+  const [other, setOther] = useState(false);
+  const w = taskWords(a.task);
+  const ok = amount !== null && amount > 0;
+  const ran = last?.mode === "practice" ? <>{ch.name} <em>practised</em> {w.the} <em>for</em> {a.title} <em>last month.</em> Make it real this time?</> : <>{ch.name} <em>did</em> {w.the} <em>for</em> {a.title} <em>last month.</em> Run it again?</>;
+  return (
+    <article className="pa-post" id={`ch-again-${a.thread}`}>
+      <Seen name={ch.name} child={false} when={whenOf(a.closedAt)} end={<span className="pa-chip off">Run {a.lastRun + 1}</span>} />
+      <div className="pa-say"><Av ch={ch} />{ran}</div>
+      {last?.check ? <div className="pa-status"><b>Last time:</b> planned <Amt n={last.check.plannedTotal} />, {last.mode === "practice" ? "real prices came to" : "spent"} <Amt n={last.check.actualTotal} />. A second go shows what stuck.</div> : null}
+      <div className="pa-amounts pa-chamts" role="group" aria-label="Amount">
+        {opts.map((v) => <button key={v} type="button" className={`pa-amt${v === rec ? " rec" : ""}`} aria-pressed={!other && amount === v} onClick={() => { setOther(false); setAmount(v); }}><Amt n={v} /></button>)}
+        <button type="button" className="pa-amt" aria-pressed={other} onClick={() => { setOther(true); setAmount(null); }}>Other</button>
+      </div>
+      {other ? <OtherAmount onChange={setAmount} focus /> : null}
+      <div className="pa-acts">
+        <button type="button" className="pa-btn grow" disabled={!ok || ch.busy === "ch-on"} onClick={() => { if (ok) void ch.turnOn({ domain: a.domain, thread: a.thread, task: a.task, amount }); }}>Run it again</button>
+        <button type="button" className="pa-btn ghost" onClick={() => { ch.dismiss(ch.againKey(a)); }}>Not now</button>
+      </div>
+    </article>
+  );
+}
+
+/** Two weeks after "Not now": once, gently, what the practice showed and the door to the real thing. Never pressure. */
+function NudgeCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
+  const w = taskWords(c.task);
+  const rec = ch.data?.band?.recommendedAmount ?? c.amount;
+  const done = c.status === "closed" && c.practice;
+  return (
+    <article className="pa-post" id={`ch-nudge-${c.id}`}>
+      <Seen name={ch.name} child={false} when={whenOf(c.declined?.nudgeAt)} />
+      <div className="pa-say"><Av ch={ch} />{done ? <>{ch.name} <em>practised</em> {w.the} <em>with pretend money</em> <span className="pa-stars" aria-label={`${c.practice?.stars ?? 1} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= (c.practice?.stars ?? 0) ? "on" : ""}>★</i>)}</span></> : <>{ch.name} <em>is practising</em> {w.the} <em>with pretend money</em></>}</div>
+      <div className="pa-status">{done && c.check ? <><b>{cap(ch.r.they)} planned <Amt n={c.check.plannedTotal} />; real prices came to <Amt n={c.check.actualTotal} />.</b> </> : null}Whenever you're ready, the real version is one tap: {ch.name} plans, you approve, and you choose the amount.</div>
+      <div className="pa-acts">
+        <button type="button" className="pa-btn grow" disabled={ch.busy === "ch-on"} onClick={() => { ch.dismiss(ch.nudgeKey(c.id)); void ch.turnOn({ domain: c.topic.domain, thread: c.topic.thread, task: c.task, amount: rec }); }}>Make it real · <Amt n={rec} /></button>
+        <button type="button" className="pa-btn ghost" onClick={() => { ch.dismiss(ch.nudgeKey(c.id)); }}>Maybe later</button>
+      </div>
+      <div className="pa-fine">We'll only mention this once.</div>
     </article>
   );
 }
@@ -488,7 +571,19 @@ function Tracker({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
   const sent = sentOf(c);
   const p = c.payment?.status;
   let line: React.ReactNode;
-  if (c.status === "on") line = c.sentBack ? <><b>You sent the plan back.</b> {ch.name} is changing it{c.sentBack.note ? <>: “{c.sentBack.note}”</> : "."}</> : <><b>{ch.name} is planning.</b> You'll see the list before any money moves.</>;
+  if (isPractice(c)) {
+    line = c.status === "on" ? <><b>Practice, no money.</b> {ch.name} plans {w.the} with a pretend budget of <Amt n={c.amount} />.</>
+      : c.status === "planned" ? <><b>{ch.name} planned <Amt n={c.plan?.total ?? 0} /> of a pretend <Amt n={c.amount} />.</b> Next: checking real prices.</>
+      : <><b>{ch.name} is checking real prices</b> against {ch.r.their} plan. No money moves.</>;
+    return (
+      <article className="pa-post" id={`ch-${c.id}`}>
+        <Seen name={ch.name} child when={whenOf(c.updatedAt)} end={<span className="pa-chip off">Practice</span>} />
+        <div className="pa-say"><Av ch={ch} />{ch.name}'s <em>{w.core} practice</em></div>
+        <div className="pa-status">{line}</div>
+      </article>
+    );
+  }
+  if (c.status === "on") line = c.sentBack ? <><b>You sent the plan back.</b> {ch.name} is changing it{c.sentBack.note ? <>: “{c.sentBack.note}”</> : "."}</> : <><b>{ch.name} is planning.</b> You'll see {ch.r.their} list before any money moves.</>;
   else if (c.status === "approved" && !till) line = p === "due" ? <><b>Waiting for your payment.</b> Send <Amt n={sent} /> from your banking app, then {ch.name} can shop.</> : p === "failed" ? <><b>The payment didn't go through.</b> Try again above.</> : <><b>On its way:</b> <Amt n={sent} /> to {ch.name}'s own account.</>;
   else if ((c.status === "approved" || c.status === "shopping") && till) line = <><b>You're paying at the till.</b> {ch.name} is leading the shop from the list.</>;
   else if (c.status === "paid") line = <><b>Sent and arrived:</b> <Amt n={sent} /> in {ch.name}'s own account. {ch.name} can go shopping.</>;
@@ -526,11 +621,12 @@ function Learning({ ch, c, t }: { ch: Challenges; c: TopicChallenge; t: { domain
         <div className="pa-say"><Av ch={ch} />{ch.name} <em>is learning</em> {c.topic.title} <em>· {t.thread.done} of {t.thread.total}</em></div>
         <div className="pa-status">{items.length
           ? <><b>{ch.name} spotted {items.length === 1 ? "a real price" : `${items.length} real prices`}</b> for the {w.core} challenge at the shop: {listOf(items)}.</>
-          : <><b>Challenge on.</b> {ch.name} sees the goal at the top of the topic and plans {w.the} at the end.</>}</div>
+          : isPractice(c) ? <><b>Practice, no money.</b> {ch.name} sees the goal and plans {w.the} with a pretend budget once the lessons are done.</>
+          : <><b>Challenge on.</b> {ch.name} sees the goal at the top of the topic and plans {w.the} once the lessons are done.</>}</div>
       </article>
       <div className="pa-post quiet">
-        <Seen name={ch.name} child={false} when={whenOf(c.offeredAt)} end={<span className="pa-chip ok">On</span>} />
-        <div className="pa-say">You <em>turned on</em> the {w.core} challenge <em>·</em> <Amt n={c.amount} /></div>
+        <Seen name={ch.name} child={false} when={whenOf(c.offeredAt)} end={<span className={`pa-chip ${isPractice(c) ? "off" : "ok"}`}>{isPractice(c) ? "Practice" : "On"}</span>} />
+        <div className="pa-say">{isPractice(c) ? <>You <em>said not now</em> <em>·</em> {ch.name} practises it</> : <>You <em>turned on</em> the {w.core} challenge <em>·</em> <Amt n={c.amount} /></>}</div>
       </div>
     </>
   );
@@ -540,7 +636,8 @@ function Learning({ ch, c, t }: { ch: Challenges; c: TopicChallenge; t: { domain
 export function ChallengeFeed({ ch }: { ch: Challenges }) {
   const [cheered, setCheered] = useState<Set<string>>(() => new Set());
   if (!CHALLENGES_ON) return null;
-  const list = (ch.data?.challenges ?? []).filter((c) => c.status !== "cancelled" && c.status !== "planned" && c.id !== ch.justOn);
+  // A plan to approve sits in Your call; a practice's plan needs nobody, so it shows here.
+  const list = (ch.data?.challenges ?? []).filter((c) => c.status !== "cancelled" && (c.status !== "planned" || isPractice(c)) && c.id !== ch.justOn);
   // Going first (newest first), then the latest finished one (and any cheered just now).
   let finished = 0;
   const shown = list.filter((c) => c.status !== "closed" || cheered.has(c.id) || Date.now() - Date.parse(c.closedAt ?? "") < DONE_SHOWN_MS)
@@ -553,7 +650,8 @@ export function ChallengeFeed({ ch }: { ch: Challenges }) {
         if (c.status === "on") {
           const t = threadOf(ch, c);
           // Still learning, with no plan yet: progress and spotted prices. A plan sent back is a planning step.
-          return t && t.thread.done < t.thread.total && !c.sentBack && !c.plan ? <Learning key={c.id} ch={ch} c={c} t={t} /> : <Tracker key={c.id} ch={ch} c={c} />;
+          const learning = c.locked ?? (t ? t.thread.done < t.thread.total : false);
+          return t && learning && !c.sentBack && !c.plan ? <Learning key={c.id} ch={ch} c={c} t={t} /> : <Tracker key={c.id} ch={ch} c={c} />;
         }
         if ((c.status === "checked" || c.status === "reflected" || c.status === "closed") && c.check) {
           return <Result key={c.id} ch={ch} c={c} cheeredNow={cheered.has(c.id)} onCheered={() => { setCheered((s) => new Set(s).add(c.id)); }} />;
@@ -582,26 +680,28 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
   const till = c.approval?.payMode === "till";
   const change = Math.max(0, Math.round((sent - check.actualTotal) * 100) / 100);
   const over = !till && check.actualTotal > sent + 0.005;
-  const max = Math.max(check.plannedTotal, check.actualTotal, c.amount, 1);
+  const max = Math.max(check.plannedTotal, check.actualTotal, c.mode === "practice" ? 0 : c.amount, 1);
   const swaps = check.lines.filter((l) => (l.status === "under" || l.status === "over") && l.diff !== undefined).slice(0, 3);
   const extra = check.lines.filter((l) => l.status === "not-planned");
   const vn = voiceNote(c.reflection?.noteRef);
+  const practice = isPractice(c);
+  const why = c.leftoverFrom === "family" || !c.leftoverFrom ? ", as your family rule says" : c.leftoverFrom === "challenge" ? ", as you chose" : "";
   const month = new Date(c.closedAt ?? check.at).toLocaleDateString("en-GB", { month: "long" });
   const jarName = (id: string | undefined): string => { const n = jars.find((j) => j.id === id)?.name; return n ? `the ${n} jar` : "a jar"; };
   const outRule = closed ? c.leftover?.rule ?? rule : rule;
   const key = `ch-close-${c.id}`;
   const keep = (): React.ReactNode => {
-    if (till) return null;
-    if (over) return <div className="pa-keep warn"><img src={JAR} alt="" /><span><b>It cost <Amt n={Math.round((check.actualTotal - sent) * 100) / 100} /> more than the task money.</b> Talk it through with {ch.name}.</span></div>;
+    if (till || practice) return null;
+    if (over) return <div className="pa-keep warn"><img src={JAR} alt="" /><span><b>It cost <Amt n={Math.round((check.actualTotal - sent) * 100) / 100} /> more than the task money.</b> Talk it through with {ch.r.them}.</span></div>;
     if (change <= 0) return <div className="pa-keep"><img src={JAR} alt="" /><span><b>No change left.</b> Every dirham went on {w.the}.</span></div>;
     const chip = outRule === "return" ? <span className="pa-chip task">Task money</span> : <span className="pa-chip reward">Reward</span>;
     const words = closed
-      ? (outRule === "keep" ? <><b>Kept the change: <Amt n={change} /></b>. It's {ch.name}'s reward money, as your family rule says.</>
-        : outRule === "save" ? <><b>Saved the change: <Amt n={change} /></b> into {jarName(c.leftover?.jarId)}, as your family rule says.</>
-        : <><b>Change back to you: <Amt n={change} /></b>. {ch.name} hands it back, as your family rule says.</>)
-      : (outRule === "keep" ? <><b>The change: <Amt n={change} /></b>. {ch.name} keeps it as reward money, as your family rule says.</>
-        : outRule === "save" ? <><b>The change: <Amt n={change} /></b> goes into {jarName(jarId)}, as your family rule says.</>
-        : <><b>The change: <Amt n={change} /></b> goes back to you, as your family rule says.</>);
+      ? (outRule === "keep" ? <><b>Kept the change: <Amt n={change} /></b>. It's {ch.r.their} reward money{why}.</>
+        : outRule === "save" ? <><b>Saved the change: <Amt n={change} /></b> into {jarName(c.leftover?.jarId)}{why}.</>
+        : <><b>Change back to you: <Amt n={change} /></b>. {ch.name} hands it back{why}.</>)
+      : (outRule === "keep" ? <><b>The change: <Amt n={change} /></b>. {ch.name} keeps it as reward money{why}.</>
+        : outRule === "save" ? <><b>The change: <Amt n={change} /></b> goes into {jarName(jarId)}{why}.</>
+        : <><b>The change: <Amt n={change} /></b> goes back to you{why}.</>);
     return <div className="pa-keep"><img src={JAR} alt="" /><span>{words} {chip}</span></div>;
   };
   return (
@@ -609,11 +709,11 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
       {closed ? null : <div className="pa-section"><span>New from {ch.name}</span><small>{cap(whenOf(c.reflection?.at ?? check.at))}</small></div>}
       <article className="pa-post" id={`ch-${c.id}`}>
         <Seen name={ch.name} child when={whenOf(c.reflection?.at ?? check.at)} />
-        <div className="pa-say"><Av ch={ch} />{ch.name} <em>planned</em> <Amt n={check.plannedTotal} /> <em>and spent</em> <Amt n={check.actualTotal} /> <em className="pa-nowrap">· {close.short}</em></div>
+        <div className="pa-say"><Av ch={ch} />{ch.name} <em>planned</em> <Amt n={check.plannedTotal} /> <em>{practice ? "and real prices came to" : "and spent"}</em> <Amt n={check.actualTotal} /> <em className="pa-nowrap">· {close.short}</em>{practice ? <span className="pa-chip off" style={{ marginLeft: 6 }}>Practice</span> : null}</div>
         <div className="pa-chpanel result"><span className="pa-sticker">{close.head}</span>
           <div className="pa-bars2">
             <div className="b2"><span>PLANNED</span><span className="bt"><i style={{ width: `${(check.plannedTotal / max) * 100}%` }} /></span><b><Amt n={check.plannedTotal} /></b></div>
-            <div className="b2"><span>SPENT</span><span className="bt"><i className="sp" style={{ width: `${(check.actualTotal / max) * 100}%` }} /></span><b><Amt n={check.actualTotal} /></b></div>
+            <div className="b2"><span>{practice ? "REAL" : "SPENT"}</span><span className="bt"><i className="sp" style={{ width: `${(check.actualTotal / max) * 100}%` }} /></span><b><Amt n={check.actualTotal} /></b></div>
           </div>
         </div>
         {swaps.length || extra.length ? (
@@ -624,13 +724,7 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
             {extra.length ? <div className="sw"><i className="over">!</i><span>Not on the plan: {extra.length > 3 ? `${extra.slice(0, 2).map((l) => lc(l.item)).join(", ")} and ${extra.length - 2} more` : listOf(extra.map((l) => lc(l.item)))}</span></div> : null}
           </div>
         ) : null}
-        {vn ? (
-          <div className="pa-vn" aria-label={`${ch.name} left you a voice note, ${clock(vn.seconds)}`}>
-            <span className="pl" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="#fff" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /></svg></span>
-            <span className="pa-grow"><b>{ch.name} left you a voice note</b><span className="wave" aria-hidden="true">{WAVE.map((h, i) => <i key={i} style={{ height: h * 0.8 }} />)}</span></span>
-            <small>{clock(vn.seconds)}</small>
-          </div>
-        ) : null}
+        {vn ? <VoicePlayer ch={ch} c={c} seconds={vn.seconds} /> : null}
         {keep()}
         {!closed && !till && change > 0 ? (
           changing ? (
@@ -642,14 +736,81 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
             </div>
           ) : <button type="button" className="pa-link small" onClick={() => { setChanging(true); }}>Change what happens to the change</button>
         ) : null}
+        {practice ? (
+          <div className="pa-keep"><span className="pa-stars big" aria-label={`${c.practice?.stars ?? 0} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= (c.practice?.stars ?? 0) ? "on" : ""}>★</i>)}</span><span><b>{c.practice ? "Practice done." : "Practice, no money."}</b> {c.practice?.badge ? `${ch.name} earned the Practice Planner badge. ` : ""}No money moved.</span></div>
+        ) : null}
+        {practice ? (
+          <div className="pa-acts">
+            <button type="button" className="pa-btn grow" disabled={ch.busy === "ch-on"} onClick={() => void ch.turnOn({ domain: c.topic.domain, thread: c.topic.thread, task: c.task, amount: ch.data?.band?.recommendedAmount ?? c.amount })}>Make it real</button>
+          </div>
+        ) : (
         <div className="pa-acts">
           <button type="button" className="pa-cheer" aria-pressed={closed} disabled={closed || ch.busy === key} onClick={() => void ch.act(key, () => ch.api.closeChallenge(ch.childId, c.id, till ? undefined : rule, !till && rule === "save" && change > 0 ? jarId : undefined), () => { onCheered(); return `${ch.name} got your cheer`; })} aria-label={closed ? `You cheered ${ch.name}` : `Cheer ${ch.name}`}><Heart filled={closed} />{closed ? "Cheered" : "Cheer"}</button>
           {c.receipt ? <button type="button" className="pa-btn ghost grow" onClick={() => { ch.setSheet({ kind: "receipt", id: c.id }); }}>See the receipt</button> : null}
         </div>
+        )}
         <div className="pa-report"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M9 12h6M9 16h6" /></svg>This goes into {ch.name}'s {month} report.</div>
       </article>
       {cheeredNow ? <div className="pa-frank"><img src={FRANK} alt="Uncle Frank" /><div className="bub"><b>Uncle Frank</b><p>Cheer sent. {ch.name} will see it straight away.</p></div></div> : null}
     </>
+  );
+}
+
+/**
+ * The child's voice note: the main thing on the result card. Play, a waveform that
+ * fills as it plays, and the length; the transcript sits behind "Read transcript" so a
+ * long one never stretches the card. The audio is fetched on the first tap (guardians
+ * only, kept 90 days) and lives only in this page's memory.
+ */
+function VoicePlayer({ ch, c, seconds }: { ch: Challenges; c: TopicChallenge; seconds: number }) {
+  const [note, setNote] = useState<VoiceNote | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "paused" | "gone" | "error">("idle");
+  const [at, setAt] = useState(0);
+  const [open, setOpen] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => { audio.current?.pause(); audio.current = null; }, []);
+  const load = async (): Promise<VoiceNote | null> => {
+    if (note) return note;
+    setState("loading");
+    try { const r = await ch.api.challengeVoiceNote(ch.childId, c.id); setNote(r.voiceNote); return r.voiceNote; }
+    catch (e) { setState(e instanceof Error && /not found|no voice note|404/i.test(e.message) ? "gone" : "error"); return null; }
+  };
+  const toggle = async (): Promise<void> => {
+    if (state === "playing") { audio.current?.pause(); setState("paused"); return; }
+    const n = await load();
+    if (!n) return;
+    if (!audio.current) {
+      const a = new Audio(`data:${n.mime};base64,${n.audio}`);
+      a.ontimeupdate = () => { setAt(a.currentTime); };
+      a.onended = () => { setState("paused"); setAt(0); };
+      audio.current = a;
+    }
+    try { await audio.current.play(); setState("playing"); } catch { setState("error"); }
+  };
+  const len = note?.seconds ?? seconds;
+  const progress = len > 0 ? Math.min(1, at / len) : 0;
+  const transcript = note?.transcript ?? null;
+  return (
+    <div className="pa-vnwrap">
+      <div className="pa-vn">
+        <button type="button" className="pl" onClick={() => void toggle()} disabled={state === "loading" || state === "gone"} aria-label={state === "playing" ? `Pause ${ch.name}'s voice note` : `Play ${ch.name}'s voice note, ${clock(len)}`}>
+          {state === "playing"
+            ? <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="#fff" /><rect x="14" y="5" width="4" height="14" rx="1.5" fill="#fff" /></svg>
+            : <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" fill="#fff" /></svg>}
+        </button>
+        <span className="pa-grow">
+          <b>{state === "gone" ? "This voice note has expired" : state === "error" ? "Couldn't play it. Tap to try again" : `${ch.name} left you a voice note`}</b>
+          <span className="wave" aria-hidden="true">{WAVE.map((h, i) => <i key={i} className={i / WAVE.length < progress ? "on" : ""} style={{ height: h * 0.8 }} />)}</span>
+        </span>
+        <small>{state === "playing" || at > 0 ? clock(Math.max(0, Math.round(len - at))) : clock(len)}</small>
+      </div>
+      {state !== "gone" ? (
+        <button type="button" className="pa-tr-toggle" aria-expanded={open} onClick={() => { setOpen((o) => !o); if (!note) void load().then((n) => { if (n) setState((s) => (s === "loading" ? "idle" : s)); }); }}>
+          Read transcript <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : undefined }}><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      ) : null}
+      {open && state !== "gone" ? <div className="pa-transcript">{note ? (transcript ? `“${transcript}”` : "No transcript for this one. Play it to hear it.") : "Loading…"}</div> : null}
+    </div>
   );
 }
 
