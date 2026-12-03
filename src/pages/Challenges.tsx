@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge, VoiceNote } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
+import { SimulatedNote, useSimulated } from "../simulated";
 import { refer, type Refer } from "../pronoun";
 import "../challenges.css";
 
@@ -855,6 +856,7 @@ export function ChallengeLayer({ ch }: { ch: Challenges }) {
 }
 
 function SentSheet({ ch, c, onClose }: { ch: Challenges; c: TopicChallenge; onClose: () => void }) {
+  const simulated = useSimulated();
   const done = c.status !== "approved" || c.payment?.status === "confirmed";
   const amount = sentOf(c);
   const w = taskWords(c.task);
@@ -869,6 +871,7 @@ function SentSheet({ ch, c, onClose }: { ch: Challenges; c: TopicChallenge; onCl
       </div>
       {done ? <div className="pa-sentok"><i><Tick s={15} w={3.6} /></i><span><Amt n={amount} /> sent to {ch.name}'s own account</span></div> : <div className="pa-muted c">Sending…</div>}
       <div className="c" style={{ marginTop: 10 }}><span className="pa-chip task">Task money · for {w.the}</span></div>
+      {done && simulated ? <div className="c" style={{ marginTop: 10 }}><SimulatedNote /></div> : null}
       <button type="button" className="pa-btn block" style={{ marginTop: 16 }} disabled={!done} onClick={onClose}>Done</button>
     </Sheet>
   );
