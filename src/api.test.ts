@@ -49,4 +49,19 @@ describe("MoneyApi", () => {
     expect(JSON.parse(calls[2]?.[1].body as string)).toEqual({ rule: "save", jarId: "jar-1" });
     await expect(api.approveChallenge("omar", "c1", "send", 100)).rejects.toMatchObject({ status: 400, message: "Send at least the plan's AED 286" } satisfies Partial<ApiError>);
   });
+
+  it("posts a grade, and a grade without rewards yet comes back as a 409", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ childId: "maya", grade: 5, gradeSet: "G5-2026-27", changed: true, gradeInfo: { current: 5, setBy: "parent", changedAt: "2026-11-29T10:00:00.000Z", confirmedByParentAt: "2026-11-29T10:00:00.000Z" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "grade data missing", grade: 3 }), { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = new MoneyApi("/api", identity);
+    const r = await api.setGrade("maya", 5);
+    expect(r).toMatchObject({ grade: 5, changed: true, gradeInfo: { setBy: "parent" } });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/children/maya/grade");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ grade: 5 });
+    await expect(api.setGrade("maya", 3)).rejects.toMatchObject({ status: 409 } satisfies Partial<ApiError>);
+  });
 });
