@@ -22,10 +22,15 @@ const plan: PlanLine[] = [
 ];
 
 describe("amounts", () => {
-  it("offers the low end, the middle and the high end of a recommendation", () => {
-    expect(amountChoices([80, 150])).toEqual([80, 120, 150]);
+  it("offers the low end, a nice middle and the high end of a recommendation, as the prototype does", () => {
+    expect(amountChoices([80, 150])).toEqual([80, 100, 150]);
     expect(amountChoices([5, 20])).toEqual([5, 10, 20]);
-    expect(amountChoices([250, 500])).toEqual([250, 380, 500]);
+    expect(amountChoices([250, 500])).toEqual([250, 350, 500]);
+    expect(amountChoices([200, 300])).toEqual([200, 250, 300]);
+    expect(amountChoices([100, 500])).toEqual([100, 300, 500]);
+    // Rounding down to 50 would land on the low end: the midpoint to 10 instead.
+    expect(amountChoices([50, 100])).toEqual([50, 80, 100]);
+    expect(amountChoices([20, 40])).toEqual([20, 30, 40]);
     expect(amountChoices(null)).toEqual([]);
   });
   it("sizes a parent's own challenge inside the band", () => {

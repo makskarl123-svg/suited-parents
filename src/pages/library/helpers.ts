@@ -39,7 +39,12 @@ export const isFestival = (id: string): boolean => FESTIVAL_IDS.has(id);
 export function amountChoices(rec: [number, number] | null): number[] {
   if (!rec) return [];
   const [lo, hi] = rec;
-  const mid = Math.round((lo + hi) / 20) * 10;
+  // A "nice" middle, as the prototype shows (80 / 100 / 150): the midpoint rounded down to 50 when the top is
+  // 100 or more, else to 10; if that lands on either end, the midpoint rounded to 10.
+  const half = (lo + hi) / 2;
+  const step = hi >= 100 ? 50 : 10;
+  const nice = Math.floor(half / step) * step;
+  const mid = nice > lo && nice < hi ? nice : Math.round(half / 10) * 10;
   return Array.from(new Set([lo, mid, hi])).filter((v) => v > 0).sort((a, b) => a - b);
 }
 
