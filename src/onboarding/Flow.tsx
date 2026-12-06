@@ -32,6 +32,8 @@ const DOMAINS = ["financial-literacy", "entrepreneurship", "critical-thinking", 
 const BANKS: [string, string, string][] = [["Emirates NBD", "EN", "#1CB0F6"], ["ADCB", "A", "#FF4B4B"], ["First Abu Dhabi Bank", "FA", "#58CC02"], ["Mashreq", "M", "#FF9600"], ["Dubai Islamic Bank", "DI", "#CE82FF"], ["RAKBANK", "R", "#111A14"]];
 const WALL = Array.from({ length: 27 }, (_, i) => `/onboarding/wall/${String(i).padStart(2, "0")}.webp`);
 const TILT = [-2.5, 1.5, -1.5, 2.5, -2, 2];
+/** The child's goal pictures (the prototype's 13 bespoke goal sprites). */
+const GOALS = new Set(["game", "headphones", "bike", "scooter", "trainers", "blocks", "art", "books", "ticket", "trip", "gift", "big", "other"]);
 const FACES: [string, string][] = [["frank", "Frank"], ["amara", "Amara"], ["kaida", "Kaida"], ["keith", "Keith"], ["ziggy", "Ziggy"], ["camila", "Camila"], ["jono", "J'ono"]];
 
 /** A child while the parent is still typing: son/daughter and grade start unpicked. */
@@ -560,7 +562,17 @@ function KidsQr({ api, kids, onDone }: { api: OnboardingApi; kids: Kid[]; onDone
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    void Promise.all(kids.map(async (k) => { if (!k.id) return; const c = await api.link(k.id); setCodes((m) => ({ ...m, [c.childId]: c })); if (c.status === "connected") setLinked((m) => ({ ...m, [c.childId]: true })); }));
+    // One child at a time: each code replaces that child's earlier one, and the service writes them in turn.
+    void (async () => {
+      for (const k of kids) {
+        if (!k.id) continue;
+        try {
+          const c = await api.link(k.id);
+          setCodes((m) => ({ ...m, [c.childId]: c }));
+          if (c.status === "connected") setLinked((m) => ({ ...m, [c.childId]: true }));
+        } catch { /* the QR stays empty; reopening the step tries again */ }
+      }
+    })();
   }, [api, kids]);
   // "Noor is linked" the moment her device scans.
   useEffect(() => {
@@ -620,14 +632,14 @@ function Home({ api, rec, st, onRecord }: { api: OnboardingApi; rec: OnboardingR
       {n ? (
         <div className="notif">
           <div className="nh"><span className="av sm" style={{ background: KCOL[i % 4] }}>{k.name.charAt(0)}</span><div><b><span className="kn">{k.name}</span> finished {her(k)} first lesson</b><small>{topic?.name ?? ""} · lesson {n.lesson} of 4 · just now</small></div></div>
-          {n.goal ? <div className="ng"><span className="sw"><Spr k="target" /></span><div><b><span className="kn">{k.name}</span> set {her(k)} first goal: {n.goal.name}, <D />{n.goal.amount}</b><small>It's live on {her(k)} home now</small></div></div> : null}
+          {n.goal ? <div className="ng"><span className="sw"><img src={`/onboarding/goals/${GOALS.has(n.goal.key) ? n.goal.key : "other"}.svg`} alt="" /></span><div><b><span className="kn">{k.name}</span> set {her(k)} first goal: {n.goal.name}, <D />{n.goal.amount}</b><small>It's live on {her(k)} home now</small></div></div> : null}
           <div className="na"><button className="nbtn" onClick={() => void act("cheer")}>Cheer</button><button className="nbtn ghost" onClick={() => void act("match")}>Match it</button><button className="nbtn ghost" onClick={() => void act("edit")}>Edit</button></div>
           {n.action ? <div className="nres">{res ?? <>You'll add <D />1 for every <D />2 {k.name} saves towards it.</>}</div> : null}
         </div>
       ) : null}
       <div className="lbl">Working on</div>
       <div className="reward" style={{ cursor: "default" }}><div className="sw" style={{ background: "#1CB0F6" }}><Spr k={TOPIC_SPR[k.topic.key] ?? "coins"} /></div><div className="txt"><div className="say">{topic?.name ?? ""} <em>·</em> <D />{k.topic.reward}</div><small>{n ? 1 : 0} of 4 lessons · you send it with one tap</small></div></div>
-      {n?.goal ? <div className="reward" style={{ cursor: "default" }}><div className="sw" style={{ background: "#FFC800" }}><Spr k="target" /></div><div className="txt"><div className="say">{n.goal.name} <em>·</em> <D />{n.goal.amount}</div><small>{k.name}'s first goal · <D />0 saved</small></div></div> : null}
+      {n?.goal ? <div className="reward" style={{ cursor: "default" }}><div className="sw" style={{ background: "#FFC800" }}><img src={`/onboarding/goals/${GOALS.has(n.goal.key) ? n.goal.key : "other"}.svg`} alt="" /></div><div className="txt"><div className="say">{n.goal.name} <em>·</em> <D />{n.goal.amount}</div><small>{k.name}'s first goal · <D />0 saved</small></div></div> : null}
     </div>
   );
 }
