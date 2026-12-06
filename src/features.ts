@@ -23,6 +23,7 @@ export const FEATURE_VITE = {
   missionPhotos: "VITE_MISSION_PHOTOS",
   challengeLibrary: "VITE_CHALLENGE_LIBRARY",
   leanSimNote: "VITE_LEAN_SIM_NOTE",
+  parentTodayV2: "VITE_PARENT_TODAY_V2",
   allDomainsB2C: "VITE_ALL_DOMAINS_B2C",
   advancedComingSoon: "VITE_ADVANCED_COMING_SOON",
   monthlyReport: "VITE_MONTHLY_REPORT",
