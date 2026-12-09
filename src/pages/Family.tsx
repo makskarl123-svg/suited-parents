@@ -8,14 +8,17 @@
  * one endpoint in its contract.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type AllowanceSchedule, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
+import { createPortal } from "react-dom";
+import { ApiError, type AllowanceSchedule, type BankApproval, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type GradeNotice, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
-import { ChallengeCalls, ChallengeFeed, ChallengeLayer, useChallenges, type Challenges } from "./Challenges";
+import { ChallengeCalls, ChallengeFeed, ChallengeLayer, JustOnCard, challengeCalls, challengeMoment, useChallenges, type ChallengeMoment, type Challenges } from "./Challenges";
 import { RewardPicker } from "./RewardPicker";
+import { MissionPhotos } from "./MissionPhotos";
+import { PronounCard, refer } from "../pronoun";
+import { useFeature } from "../features";
 import { lastSimulated, SimulatedNote } from "../simulated";
-import { MissionPhotos, PHOTOS_ON } from "./MissionPhotos";
-import { PronounCard } from "../pronoun";
+import "../today-v2.css";
 import { AgreementCard, RulesBuilder } from "./Rules";
 
 type Tab = "today" | "money" | "rewards" | "settings";
@@ -72,6 +75,9 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   const [me, setMe] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [flying, setFlying] = useState(0);
+  // The simpler Today, Money and Settings, and the "Suited Money is ready" moment (tester ring until Karl switches it on).
+  const v2 = useFeature("parentTodayV2");
+  const [ready, setReady] = useState<string | null>(null);
   const seen = useRef<Map<string, Payment["status"]>>(new Map());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,6 +119,11 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     return () => { clearInterval(t); };
   }, [moving, load]);
 
+  useEffect(() => {
+    if (!v2 || !view || !childId || ready === childId || readySeen(childId)) return;
+    if (moneyReady(view, mandates.filter((m) => m.childIds.includes(childId)))) { markReadySeen(childId); setReady(childId); }
+  }, [v2, view, mandates, childId, ready]);
+
   /** ok false: an error, which never carries the "simulated" note. */
   const say = (msg: string, undo?: () => void, ok = true): void => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -125,7 +136,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1), undefined, false); }
     finally { setBusy(null); }
   };
-  // Topic challenges: inert unless VITE_MONEY_CHALLENGES (or the old VITE_TOPIC_CHALLENGES) is on.
+  // Topic challenges: inert unless the moneyChallenges feature is on (features.ts).
   const ch = useChallenges({ api, childId, name, colour, view, say, reload: load });
 
   const mine = mandates.filter((m) => m.childIds.includes(childId));
@@ -144,11 +155,25 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     say(`${aed(p.amount)} on its way to ${name}`);
   };
 
+  /** Change or confirm the grade. A grade whose rewards aren't ready yet changes nothing, and says so kindly. */
+  const setGrade = (grade: number): void => {
+    const from = view?.grade?.current;
+    void run("grade", async () => {
+      try {
+        const r = await api.setGrade(childId, grade);
+        return r.changed ? `${name} is in Grade ${grade} now. Rewards you set before keep counting` : `Thanks. Grade ${grade} it is`;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) return `Rewards for Grade ${grade} are on the way. ${name} stays in Grade ${from ?? grade} for now`;
+        throw e;
+      }
+    });
+  };
+
   if (!child) return null;
   const total = view ? (view.account?.balance ?? 0) + (view.jars ?? []).reduce((s, j) => s + j.balance, 0) : 0;
 
   return (
-    <div className="pa">
+    <div className={`pa${v2 ? " pa-wide" : ""}`}>
       <div className="pa-col">
         <main className="pa-main">
           <div className="pa-top">
@@ -166,13 +191,13 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
           </div>
           {error ? <div className="pa-err">{error}</div> : null}
           {!view && !error ? <div className="pa-card pa-muted">Loading…</div> : null}
-          {view && tab === "today" ? <Today view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} /> : null}
-          {view && tab === "money" ? <Money view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} /> : null}
+          {view && tab === "today" ? <TodayChoice v2={v2} view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} onGrade={setGrade} /> : null}
+          {view && tab === "money" ? <Money v2={v2} view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} /> : null}
           {view && tab === "money" && view.card ? <CardPanel view={view} name={name} busy={busy}
             onFreeze={(frozen) => void run("card", async () => { await api.setFrozen(childId, frozen); return frozen ? `${name}'s card is frozen` : `${name}'s card works again`; })}
             onTry={() => void run("spend", async () => { const r = await api.simulatedSpend(childId, 6.5, "Canteen"); return r.transaction ? `${name} paid ${aed(6.5)} at the canteen` : "The card said no"; })} /> : null}
           {view && tab === "rewards" ? <Rewards view={view} name={name} onNew={() => { setSheet("reward"); }} onOpen={setDetail} /> : null}
-          {view && tab === "settings" ? <Settings view={view} name={name} api={api} childId={childId} mine={mine} busy={busy} run={run} onPermission={() => { setSheet("permission"); }} guardianLabel={guardianLabel} onSwitchGuardian={onSwitchGuardian} onConnectChild={onConnectChild} family={family} me={me} onWriteRules={writeRules} onAgree={(fam) => void run("agree", async () => { setFamily((await api.agreeToAgreement(fam.familyId, fam.version)).family); return "You agreed to your family's rules"; })} /> : null}
+          {view && tab === "settings" ? <Settings v2={v2} view={view} name={name} api={api} childId={childId} mine={mine} busy={busy} run={run} onPermission={() => { setSheet("permission"); }} guardianLabel={guardianLabel} onSwitchGuardian={onSwitchGuardian} onConnectChild={onConnectChild} family={family} me={me} onWriteRules={writeRules} onAgree={(fam) => void run("agree", async () => { setFamily((await api.agreeToAgreement(fam.familyId, fam.version)).family); return "You agreed to your family's rules"; })} onGrade={setGrade} /> : null}
         </main>
         <nav className="pa-tabs" aria-label="Sections">
           {(["today", "money", "give", "rewards", "settings"] as const).map((t) => t === "give" ? (
@@ -195,6 +220,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
       {rulesOpen && family ? <RulesBuilder api={api} kids={kids} family={family} onClose={() => { setRulesOpen(false); }} onSaved={(fam) => { setFamily(fam); setRulesOpen(false); setTab("settings"); say(`Saved. ${kids.length === 1 ? `${name} sees it` : "Your children see it"} and can agree in the Suited app`); }} /> : null}
       <ChallengeLayer ch={ch} />
       {toast ? <div className="pa-toast" role="status"><span className="pa-grow"><Txt s={toast.msg} />{toast.sim ? <><br /><SimulatedNote tone="dark" /></> : null}</span>{toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button> : null}</div> : null}
+      {ready === childId && view && !celebration ? <ReadyMoment name={name} view={view} onClose={() => { setReady(null); }} /> : null}
       {celebration ? <Celebrate name={name} amount={celebration.amount} line={celebration.line} onClose={() => { setCelebration(null); }} /> : null}
     </div>
   );
@@ -202,9 +228,75 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
 
 /** The child's account is the first step whenever the payments side can take one and none is added yet. */
 const needsAccount = (v: CapabilitiesView): boolean => !!v.setup?.acceptsAccounts && !v.payee;
+/**
+ * One calm line after a move down a grade. Into Grades 1-3 there is no card, so the card features are off; down within
+ * Grades 4-7 nothing earned is taken away. Stays on Today until the parent taps Got it.
+ */
+function GradeNoticeCard({ notice, name, busy, onSeen }: { notice: GradeNotice; name: string; busy: boolean; onSeen: () => void }) {
+  return (
+    <article className="pa-post">
+      <Seen name={name} child={false} when={day(notice.at)} />
+      <div className="pa-say">{name} is in <em>Grade {notice.to}</em> now</div>
+      <div className="pa-why">{notice.kind === "noCard"
+        ? `There's no card in Grades 1 to 3, so ${name}'s card features are off for now. What ${name} has earned is kept for later.`
+        : `Everything ${name} earned in Grade ${notice.from} stays on, and new rewards follow Grade ${notice.to}.`}</div>
+      <div className="pa-acts"><button type="button" className="pa-btn ghost" disabled={busy} onClick={onSeen}>Got it</button></div>
+    </article>
+  );
+}
+
+/** Asked once: until a parent has said the grade is right (or changed it). A Money service too old to say asks nothing. */
+const needsGradeCheck = (v: CapabilitiesView): boolean => !!v.grade && !v.grade.confirmedByParentAt;
+const GRADES = [1, 2, 3, 4, 5, 6, 7];
+
+/**
+ * The child's grade, with a calm way to change it. On Today it asks once ("Check Omar's grade"); in Settings it
+ * always shows. A change is confirmed before it is sent; rewards already set keep their own grade and keep counting.
+ */
+function GradeEditor({ name, grade, busy, onSet, check }: { name: string; grade: number; busy: boolean; onSet: (g: number) => void; check: boolean }) {
+  const [picking, setPicking] = useState(false);
+  const [to, setTo] = useState<number | null>(null);
+  const close = (): void => { setPicking(false); setTo(null); };
+  const picker = (
+    <>
+      <div className="pa-why" style={{ marginTop: 10 }}>Which grade is {name} in?</div>
+      <div className="pa-amounts" role="group" aria-label="Grade" style={{ display: "grid", gridTemplateColumns: `repeat(${GRADES.length}, minmax(0, 1fr))` }}>{GRADES.map((g) => <button key={g} type="button" className="pa-amt" aria-pressed={to === g} aria-label={`Grade ${g}`} style={{ minWidth: 0, padding: 0 }} onClick={() => { setTo(g); }}>{g}</button>)}</div>
+      {to !== null && to !== grade ? <div className="pa-why">Move {name} to Grade {to}? Rewards you've already set keep counting.</div> : null}
+      <div className="pa-acts">
+        <button type="button" className="pa-btn small" disabled={busy || to === null} onClick={() => { if (to !== null) { onSet(to); close(); } }}>{to === null || to === grade ? `Keep Grade ${grade}` : `Move to Grade ${to}`}</button>
+        <button type="button" className="pa-btn ghost small" onClick={close}>Cancel</button>
+      </div>
+    </>
+  );
+  if (check) {
+    return (
+      <article className="pa-post">
+        <Seen name={name} child={false} when="Just once" />
+        <div className="pa-say">Check {name}'s <em>grade</em></div>
+        {!picking ? (
+          <>
+            <div className="pa-why">{name} is in Grade {grade}. Rewards follow {name}'s grade, so it's worth a quick look.</div>
+            <div className="pa-acts">
+              <button type="button" className="pa-btn" disabled={busy} onClick={() => { onSet(grade); }}>Yes, Grade {grade} is right</button>
+              <button type="button" className="pa-btn ghost" onClick={() => { setPicking(true); }}>Change it</button>
+            </div>
+          </>
+        ) : picker}
+      </article>
+    );
+  }
+  return (
+    <div className="pa-card">
+      <span className="pa-eyebrow">{name}'s grade</span>
+      {!picking ? (
+        <div className="pa-row" style={{ marginTop: 6 }}><div className="pa-grow pa-muted">{name} is in Grade {grade}. Not right?</div><button type="button" className="pa-btn ghost small" onClick={() => { setPicking(true); }}>Change it</button></div>
+      ) : picker}
+    </div>
+  );
+}
 
 function decisionsCount(v: CapabilitiesView, how: How, pending: Mandate | undefined, stopped = false): number {
-  return (needsAccount(v) ? 1 : 0) + (stopped ? 1 : 0) + (v.pledges ?? []).filter((p) => p.status === "due").length + (v.requests ?? []).filter((r) => r.status === "pending").length + (how === "manual" ? (v.payments ?? []).filter((p) => p.status === "due").length : 0) + (pending ? 1 : 0);
+  return (needsAccount(v) ? 1 : 0) + (needsGradeCheck(v) ? 1 : 0) + (stopped ? 1 : 0) + (v.pledges ?? []).filter((p) => p.status === "due").length + (v.requests ?? []).filter((r) => r.status === "pending").length + (how === "manual" ? (v.payments ?? []).filter((p) => p.status === "due").length : 0) + (pending ? 1 : 0);
 }
 
 /* ───────────── Today ───────────── */
@@ -227,7 +319,7 @@ function Panel({ colour, art, title, line, done, total, height }: { colour: stri
   );
 }
 
-function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges }) {
+function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, onGrade }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; onGrade: (grade: number) => void }) {
   // Reading the child's own account (the one money is sent to): money landing is spotted, nobody needs to confirm.
   const reading = view.bank?.status === "active" && !!view.bank.balance && view.bank.matchesAccount !== false;
   const due = (view.pledges ?? []).filter((p) => p.status === "due");
@@ -238,10 +330,14 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
   const weekAgo = Date.now() - 7 * 86_400_000;
   const inThisWeek = (view.payments ?? []).filter((p) => p.status === "confirmed" && new Date(p.createdAt).getTime() > weekAgo).reduce((s, p) => s + p.amount, 0);
   const saved = (view.jars ?? []).reduce((s, j) => s + j.balance, 0);
-  const lessons = view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
+  // Every lesson finished (the Money service counts what the learning API reported). Gate progress is only the fallback for an
+  // older service: it misses lessons outside a gate and is always 0 in Grades 1-3.
+  const lessons = view.lessonsCompleted ?? view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
   const open = (view.pledges ?? []).filter((p) => p.status === "open");
   const setupStep = needsAccount(view);
-  const count = (setupStep ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0) + ch.count;
+  const gradeCheck = needsGradeCheck(view);
+  const gradeNotice = view.grade?.notice ?? null;
+  const count = (setupStep ? 1 : 0) + (gradeCheck ? 1 : 0) + (gradeNotice ? 1 : 0) + (stopped ? 1 : 0) + due.length + asks.length + toSend.length + (pending ? 1 : 0) + ch.count;
   const rulesStep = family !== undefined && (!family || family.version === 0) && !setupStep;
   // A challenge just turned on reads as done, unless another card is still waiting here.
   const justOn = !!ch.justOn && !rulesStep;
@@ -290,6 +386,10 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
           <div className="pa-acts"><button type="button" className="pa-btn" onClick={onSetup}>Add {name}'s account</button></div>
         </article>
       ) : null}
+
+      {gradeCheck && view.grade ? <GradeEditor name={name} grade={view.grade.current} busy={busy === "grade"} onSet={onGrade} check /> : null}
+
+      {gradeNotice ? <GradeNoticeCard notice={gradeNotice} name={name} busy={busy === "grade-notice"} onSeen={() => void run("grade-notice", async () => { await api.seeGradeNotice(childId); })} /> : null}
 
       {pending ? (
         <article className="pa-post">
@@ -451,9 +551,345 @@ function CopyRow({ label, value, copy }: { label: string; value: string; copy: s
   return <div className="pa-copy"><span><small>{label}</small><Txt s={value} /></span><button type="button" onClick={go}>{done ? "Copied" : "Copy"}</button></div>;
 }
 
+/** The simpler Today with parentTodayV2, today's Today without it. */
+function TodayChoice({ v2, ...props }: { v2: boolean } & React.ComponentProps<typeof Today>) {
+  return v2 ? <TodayV2 {...props} /> : <Today {...props} />;
+}
+
+/* ───────────── Today, simpler (feature parentTodayV2) ─────────────
+ * Karl, 3 Dec: "a bit cluttered", and it needs good colour. The same cards and words the parent
+ * already knows, arranged so one thing needs them at a time:
+ * - what the child did comes first (challenge results and progress);
+ * - one decision is open; the rest wait in a short "Next" list;
+ * - set-up jobs (rules, grade, account, bank) fold into one "Finish setting up" row;
+ * - a new topic's offer waits while a real challenge is still going;
+ * - task money is blue and rewards are gold, as real card colours;
+ * - Frank's note follows what is happening now.
+ */
+
+type CallV2 = { key: string; label: string; tone: "task" | "reward" | "ask" | "setup" | "alert"; node: React.ReactNode };
+
+function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, onGrade }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; onGrade: (grade: number) => void }) {
+  const [pick, setPick] = useState<string | null>(null);
+  const [choresOpen, setChoresOpen] = useState(false);
+  const [chorePick, setChorePick] = useState<string | null>(null);
+  const reading = view.bank?.status === "active" && !!view.bank.balance && view.bank.matchesAccount !== false;
+  const due = (view.pledges ?? []).filter((p) => p.status === "due");
+  const asks = (view.requests ?? []).filter((r) => r.status === "pending");
+  const toSend = how === "manual" ? (view.payments ?? []).filter((p) => p.status === "due") : [];
+  const waiting = (view.payments ?? []).filter((p) => p.status === "sent" && p.parentSaidSentAt);
+  const recent = [...(view.payments ?? [])].filter((p) => p.status !== "due").sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3);
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const inThisWeek = (view.payments ?? []).filter((p) => p.status === "confirmed" && new Date(p.createdAt).getTime() > weekAgo).reduce((s, p) => s + p.amount, 0);
+  const saved = (view.jars ?? []).reduce((s, j) => s + j.balance, 0);
+  const lessons = view.lessonsCompleted ?? view.capabilities.reduce((s, c) => s + (c.progress?.done ?? 0), 0);
+  const open = (view.pledges ?? []).filter((p) => p.status === "open");
+  const capOf = (p: Pledge): Progressed => progressed(view, p);
+  const chv: Challenges = { ...ch, compact: true };
+  const moment = challengeMoment(chv);
+
+  // The child's moments that need a decision, most pressing first.
+  const calls: CallV2[] = [];
+  if (stopped) calls.push({ key: "stopped", label: `Approve ${name}'s new account`, tone: "alert", node: (
+    <article className="pa-post">
+      <Seen name={name} child={false} end={<span className="pa-chip due">Stopped</span>} />
+      <div className="pa-say">Approve {name}'s new account <em>at your bank</em></div>
+      <div className="pa-why">Until then, you send payments yourself.</div>
+      <div className="pa-acts"><button type="button" className="pa-btn" onClick={onReapprove}>Turn back on</button></div>
+    </article>
+  ) });
+  for (const c of challengeCalls(chv, true)) calls.push({ key: c.key, label: c.label, tone: c.key.startsWith("approve-") ? "task" : c.key.startsWith("failed-") ? "alert" : "task", node: c.node });
+  for (const p of due) {
+    const c = capOf(p); const tot = c.progress?.total ?? 0;
+    calls.push({ key: p.id, label: `${p.gateName}: ${p.reward?.kind === "cheer" ? "a heart" : p.reward?.kind === "promise" ? "your promise" : "the reward"}`, tone: "reward", node: (
+      <article className="pa-post">
+        <Seen name={name} child when={p.dueAt ? day(p.dueAt) : "just now"} />
+        <div className="pa-say"><span className="pa-av sm" style={{ background: colour }}>{name.slice(0, 1).toUpperCase()}</span>{name} <em>finished</em> {p.gateName}</div>
+        <Panel colour="#FFC800" art={ART.trophy} title={p.gateName} line={tot ? `${tot} of ${tot} lessons` : "Finished"} done={tot} total={tot} />
+        <div className="pa-acts"><button type="button" className="pa-btn" disabled={busy === p.id} onClick={() => void run(p.id, async () => {
+          const r = await api.releasePledge(childId, p.id);
+          if (r.pledge.reward?.kind === "promise") return `Kept: ${r.pledge.reward.title}`;
+          if (r.pledge.reward?.kind === "cheer") return `You sent ${name} a heart`;
+          const pays = (await api.payments(childId)).payments;
+          afterSend(pays.find((x) => x.id === r.pledge.paymentId));
+        })}>{p.reward?.kind === "promise" ? <>Kept it · {prizeOf(p)}</> : p.reward?.kind === "cheer" ? <><HeartIcon size={16} />&nbsp;Send a heart</> : how === "manual" ? <>I'll send <Amt n={p.amount} /></> : <>Send <Amt n={p.amount} /></>}</button>
+          <CheerButton p={p} name={name} busy={busy} onCheer={() => void run(`cheer-${p.id}`, async () => { await api.cheer(childId, p.id); return `${name} got your heart`; })} /></div>
+      </article>
+    ) });
+  }
+  for (const r of asks) calls.push({ key: r.id, label: `${name} asked: ${r.note}`, tone: "ask", node: <AskCard key={r.id} r={r} name={name} colour={colour} busy={busy === r.id} onDecide={(yes, amount) => void run(r.id, async () => {
+    const out = await api.decideRequest(childId, r.id, yes, amount);
+    if (!yes) { say(`Told ${name} not now`); return; }
+    const pays = (await api.payments(childId)).payments;
+    afterSend(pays.find((x) => x.id === out.request.paymentId));
+  })} /> });
+  for (const p of toSend) calls.push({ key: p.id, label: `Send ${aed(p.amount)}: ${p.description}`, tone: "task", node: <SendCardV2 key={p.id} p={p} view={view} name={name} childId={childId} api={api} busy={busy} run={run} say={say} /> });
+
+  // Set-up jobs: one row until opened.
+  const gradeCheck = needsGradeCheck(view);
+  const setupStep = needsAccount(view);
+  const rulesStep = family !== undefined && (!family || family.version === 0);
+  const chores: CallV2[] = [];
+  if (setupStep) chores.push({ key: "account", label: `Add ${name}'s account`, tone: "setup", node: (
+    <article className="pa-post">
+      <div className="pa-say">Add {name}'s <em>account</em></div>
+      <div className="pa-why">So pocket money and rewards go straight to {name}.</div>
+      <div className="pa-acts"><button type="button" className="pa-btn" onClick={onSetup}>Add {name}'s account</button></div>
+    </article>
+  ) });
+  if (pending) chores.push({ key: "pending", label: "Approve automatic payments at your bank", tone: "setup", node: (
+    <article className="pa-post">
+      <div className="pa-say">Finish approving <em>automatic payments</em></div>
+      <div className="pa-why"><Txt s={`Up to ${aed(pending.limits.maxPerPayment)} a payment, ${aed(pending.limits.maxPerWeek)} a week.`} /></div>
+      <div className="pa-acts"><a className="pa-btn grow" href={pending.authorisationUrl} target="_blank" rel="noreferrer">Approve at my bank</a>
+        <button type="button" className="pa-btn ghost" disabled={busy === "mandate"} onClick={() => void run("mandate", async () => { await api.cancelMandate(pending.id); return "Cancelled. Check the account in Settings, then try again"; })}>Cancel</button></div>
+    </article>
+  ) });
+  if (gradeCheck && view.grade) chores.push({ key: "grade", label: `Check ${name}'s grade`, tone: "setup", node: <GradeEditor name={name} grade={view.grade.current} busy={busy === "grade"} onSet={onGrade} check /> });
+  if (rulesStep) chores.push({ key: "rules", label: "Agree your family's money rules", tone: "setup", node: (
+    <article className="pa-post">
+      <div className="pa-say">Agree your family's <em>money rules</em></div>
+      <div className="pa-why">Agree them once with {name}. Every ask then shows what you all said.</div>
+      <div className="pa-acts"><button type="button" className="pa-btn" disabled={busy === "rules"} onClick={onWriteRules}>Write our rules</button></div>
+    </article>
+  ) });
+
+  const current = calls.find((c) => c.key === pick) ?? calls[0];
+  const rest = calls.filter((c) => c !== current);
+  const chore = chores.find((c) => c.key === chorePick) ?? chores[0];
+  const otherChores = chores.filter((c) => c !== chore);
+
+  return (
+    <div className="pa-v2 pa-v2-today">
+      <div className="pa-v2-main pa-stack">
+      <div className="pa-hero">
+        <img className="art" src={ART.coins} alt="" />
+        <div className="lbl">{reading && view.bank?.balance ? `In ${name}'s bank account · ${ago(view.bank.balance.asOf)}` : `${name}'s money`}</div>
+        <div className="num"><Amt n={reading && view.bank?.balance ? view.bank.balance.amount : total} /></div>
+        <div className="pills">
+          <span className="pill"><Amt n={Math.round(inThisWeek)} plus />&nbsp;this week</span>
+          <span className="pill"><Amt n={Math.round(saved)} />&nbsp;saved</span>
+          <span className="pill">{lessons} {lessons === 1 ? "lesson" : "lessons"}</span>
+        </div>
+        {view.simulated ? <SimulatedNote /> : null}
+        <div className="pa-trust"><Lock />You set the limits · Stop any time</div>
+      </div>
+
+      <JustOnCard ch={chv} />
+      {view.grade?.notice ? <GradeNoticeCard notice={view.grade.notice} name={name} busy={busy === "grade-notice"} onSeen={() => void run("grade-notice", async () => { await api.seeGradeNotice(childId); })} /> : null}
+      <ChallengeFeed ch={chv} />
+
+      {current ? (
+        <>
+          <div className="pa-section"><span>Your call{calls.length > 1 ? ` · ${calls.length}` : ""}</span></div>
+          <div key={current.key} className={`pa-v2-call tone-${current.tone}`}>{current.node}</div>
+        </>
+      ) : null}
+
+
+      </div>
+      <div className="pa-v2-side pa-stack">
+      {rest.length ? (
+        <div className="pa-card pa-v2-next" role="list" aria-label="Next">
+          <span className="pa-eyebrow">Next</span>
+          {rest.map((c) => (
+            <button key={c.key} type="button" role="listitem" className="pa-v2-row" onClick={() => { setPick(c.key); window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" }); }}>
+              <i className={`dot tone-${c.tone}`} aria-hidden="true" /><span className="pa-grow"><Txt s={c.label} /></span><Chevron />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {chores.length ? (
+        choresOpen && chore ? (
+          <>
+            <div className="pa-section"><span>Finish setting up</span><button type="button" onClick={() => { setChoresOpen(false); }}>Later</button></div>
+            <div key={chore.key} className="pa-v2-call tone-setup">{chore.node}</div>
+            {otherChores.length ? (
+              <div className="pa-card pa-v2-next" role="list" aria-label="Also to set up">
+                {otherChores.map((c) => <button key={c.key} type="button" role="listitem" className="pa-v2-row" onClick={() => { setChorePick(c.key); }}><i className="dot tone-setup" aria-hidden="true" /><span className="pa-grow">{c.label}</span><Chevron /></button>)}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <button type="button" className="pa-card pa-v2-setup" onClick={() => { setChoresOpen(true); }}>
+            <span className="tile" aria-hidden="true"><img src={ART.key} alt="" /></span>
+            <span className="pa-grow"><b>Finish setting up</b><small>{chores.length === 1 ? chores[0]?.label : `${chores.length} quick things · ${chores.map((c) => c.label.replace(/^(Add|Check|Agree|Approve) /, "")).slice(0, 2).join(", ")}${chores.length > 2 ? "…" : ""}`}</small></span>
+            <Chevron />
+          </button>
+        )
+      ) : null}
+      {!current && !chores.length && !moment && !ch.justOn ? (
+        <div className="pa-card pa-done"><img src={FRANK} alt="Frank" /><div className="pa-h2">All caught up</div><div className="pa-muted" style={{ marginTop: 4 }}>We'll tell you when {name} finishes something.</div></div>
+      ) : null}
+
+      {waiting.length ? <div className="pa-card"><div className="pa-small"><Txt s={`${reading ? `Waiting for it to land in ${name}'s account` : `Waiting for ${name} to confirm`}: ${waiting.map((p) => aed(p.amount)).join(", ")}`} /></div></div> : null}
+
+      <FrankNoteV2 name={name} moment={moment} lessons={lessons} saved={saved} next={open[0]} cap={open[0] ? capOf(open[0]) : undefined} />
+
+      {open.length ? <div className="pa-section"><span>Learning to earning</span></div> : null}
+      {open.slice(0, 1).map((p) => <LearnCard key={p.id} p={p} cap={capOf(p)} name={name} />)}
+
+      {recent.length ? <div className="pa-section"><span>Recent</span><button type="button" onClick={onAllPayments}>See all</button></div> : null}
+      {recent.map((p) => <RecentPost key={p.id} p={p} name={name} />)}
+      </div>
+    </div>
+  );
+}
+
+const Chevron = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>;
+
+/** Frank speaks to what is happening now: a result to cheer, a plan to look at, a shop under way. Otherwise the week. */
+function FrankNoteV2({ name, moment, lessons, saved, next, cap }: { name: string; moment: ChallengeMoment | null; lessons: number; saved: number; next: Pledge | undefined; cap: Progressed | undefined }) {
+  let line: string | null = null;
+  if (moment?.kind === "result") line = `${name} planned ${aed(moment.planned)} and spent ${aed(moment.spent)} on ${moment.task}. ${moment.head} A cheer from you closes it.`;
+  else if (moment?.kind === "plan") line = `${name}'s plan for ${moment.task} is in: ${aed(moment.total)}. Have a look when you can. Nothing moves until you say yes.`;
+  else if (moment?.kind === "shopping") line = moment.till ? `You're paying at the till for ${moment.task}. ${name} leads the shop from the list.` : `${name} is shopping for ${moment.task}. The receipt comes back to you.`;
+  else if (moment?.kind === "learning") line = `${moment.left === 1 ? "One lesson" : `${moment.left} lessons`} left in ${moment.topic}, then ${name} plans ${moment.task}.`;
+  else if (moment?.kind === "planning") line = `${name} is planning ${moment.task}. You'll see the list before any money moves.`;
+  if (line) {
+    return <div className="pa-frank"><img src={FRANK} alt="Uncle Frank" /><div className="bub"><b>Uncle Frank · now</b><p><Txt s={line} /></p></div></div>;
+  }
+  return <FrankNote name={name} lessons={lessons} saved={saved} next={next} cap={cap} />;
+}
+
+/**
+ * A payment the parent sends. With "Approve each payment" (the payments side says approvesEach), their bank
+ * opens with everything filled in and they only confirm; otherwise they copy the details into their banking app.
+ */
+function SendCardV2({ p, view, name, childId, api, busy, run, say }: { p: Payment; view: CapabilitiesView; name: string; childId: string; api: MoneyApi; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; say: (m: string) => void }) {
+  const inBank = !!view.setup?.approvesEach && approveEachPicked(childId);
+  const [copying, setCopying] = useState(!inBank);
+  const [bank, setBank] = useState<BankApproval | null>(null);
+  const openBank = (): void => void run(`bank-${p.id}`, async () => {
+    const b = await api.bankApproval(childId, p.id);
+    if (!b.available) { setCopying(true); return "Approving in your bank isn't available for this payment. Copy the details instead"; }
+    if (b.simulated) { setBank(b); return; }
+    const r = await api.approveInBank(childId, p.id);
+    if (r.authUrl) { window.open(r.authUrl, "_blank", "noopener"); return "Your bank has opened in a new tab. Confirm there, then come back."; }
+  });
+  return (
+    <article className="pa-post">
+      <Seen name={name} child={false} when="Waiting for you" />
+      <div className="pa-say">Send <Amt n={p.amount} /> <em>to</em> {name}</div>
+      <div className="pa-why">{p.description}.</div>
+      {copying ? (
+        <>
+          {view.payee ? <CopyRow label={`To · ${view.payee.label}`} value={`Account ending ${view.payee.last4}`} copy={view.payee.last4} /> : null}
+          <CopyRow label="Amount" value={aed(p.amount)} copy={p.amount.toFixed(2)} />
+          <CopyRow label="Reference" value={`Suited ${p.description}`.slice(0, 34)} copy={`Suited ${p.description}`.slice(0, 34)} />
+          <div className="pa-acts"><button type="button" className="pa-btn block" disabled={busy === p.id} onClick={() => void run(p.id, async () => { const r = await api.markSent(childId, p.id); return r.payment.status === "confirmed" ? `${name} already said it arrived` : `Thanks. ${name} will confirm when it lands`; })}>I've sent it</button></div>
+          {inBank ? <div className="pa-links"><button type="button" className="pa-link" onClick={() => { setCopying(false); }}>Approve in my bank instead</button></div> : null}
+        </>
+      ) : (
+        <>
+          <div className="pa-acts"><button type="button" className="pa-btn block" disabled={busy === `bank-${p.id}`} onClick={openBank}>Approve in my bank</button></div>
+          <div className="pa-links"><button type="button" className="pa-link quiet" onClick={() => { setCopying(true); }}>I'll send it myself</button></div>
+        </>
+      )}
+      {bank ? <BankSheet bank={bank} busy={busy === `confirm-${p.id}`} onCancel={() => { setBank(null); say("Cancelled. Nothing was sent"); }} onConfirm={() => void run(`confirm-${p.id}`, async () => {
+        const r = await api.approveInBank(childId, p.id);
+        setBank(null);
+        return r.payment.status === "confirmed" ? `${aed(p.amount)} sent to ${name}` : `${aed(p.amount)} on its way to ${name}`;
+      })} /> : null}
+    </article>
+  );
+}
+
+/** The parent's choice between approving each payment in their bank and copying the details. Kept on this device. */
+const approveEachKey = (childId: string): string => `pa.approveEach.${childId}`;
+function approveEachPicked(childId: string): boolean {
+  try { return localStorage.getItem(approveEachKey(childId)) !== "no"; } catch { return true; }
+}
+function setApproveEach(childId: string, on: boolean): void {
+  try { localStorage.setItem(approveEachKey(childId), on ? "yes" : "no"); } catch { /* private mode: the default stays */ }
+}
+
+/**
+ * The parent's bank, as it opens with the payment filled in (the approved prototype's screen). Shown only while the
+ * provider is simulated; with the real provider the bank's own page opens instead.
+ */
+function BankSheet({ bank, busy, onCancel, onConfirm }: { bank: BankApproval; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { btn.current?.focus(); }, []);
+  const f = bank.prefill;
+  // Above everything: a card's rise animation would otherwise trap a fixed layer inside it.
+  const host = typeof document !== "undefined" ? document.querySelector(".pa") ?? document.body : null;
+  if (!host) return null;
+  return createPortal(
+    <div className="pa-bank" role="dialog" aria-modal="true" aria-label="Your bank">
+      <div className="pa-bank-bar"><span>Your bank</span><small>Payment request from Suited</small></div>
+      <div className="body">
+        <div className="hd">Confirm this payment</div>
+        <div className="box">
+          <div><span>Pay</span><b className="din"><Amt n={f.amount} /></b></div>
+          <div><span>To</span><b>{f.to}{f.accountEnding ? ` · ending ${f.accountEnding}` : ""}</b></div>
+          <div><span>Reference</span><b>{f.reference}</b></div>
+          <div><span>From</span><b>Your current account</b></div>
+        </div>
+        <div className="faceid" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16c1.5 1.2 4.5 1.2 6 0" /></svg></div>
+        <button ref={btn} type="button" className="approve" disabled={busy} onClick={onConfirm}>{busy ? "Confirming…" : "Confirm with Face ID"}</button>
+        <button type="button" className="cancel" onClick={onCancel}>Cancel</button>
+        {bank.simulated ? <div className="sim"><SimulatedNote /></div> : null}
+      </div>
+    </div>,
+    host,
+  );
+}
+
+/** "Suited Money is ready": once per child, when money can reach them (the approved first-time moment). */
+function ReadyMoment({ name, view, onClose }: { name: string; view: CapabilitiesView; onClose: () => void }) {
+  const pieces = useMemo(() => Array.from({ length: reduceMotion() ? 0 : 40 }, (_, i) => ({ left: Math.random() * 100, delay: Math.random() * 0.5, dur: 1.4 + Math.random(), colour: ["#FFC800", "#1CB0F6", "#FF9600", "#CE82FF", "#FFFFFF"][i % 5] })), []);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { btn.current?.focus(); }, []);
+  const r = refer(name, view.pronoun);
+  const a = view.allowance;
+  const when = a?.next.on ? new Date(a.next.on).toLocaleDateString("en-GB", { weekday: "long" }) : null;
+  const line = a ? `${name}'s first pocket money arrives${when ? ` on ${when}` : " soon"}. I'll help ${r.them} decide what goes in ${r.their} jars.` : `Set ${name}'s pocket money from Give, and I'll help ${r.them} decide what goes in ${r.their} jars.`;
+  return (
+    <div className="pa-celebrate" role="dialog" aria-label="Suited Money is ready">
+      <div className="pa-confetti">{pieces.map((p, i) => <i key={i} style={{ left: `${p.left}%`, background: p.colour, animationDelay: `${p.delay}s`, animationDuration: `${p.dur}s` }} />)}</div>
+      <div className="inner">
+        <img className="coin" src={ART.trophy} alt="" />
+        <div className="big">Suited Money is ready</div>
+        <div className="pa-says"><img src={FRANK} alt="Frank" /><div className="bub"><b>Frank</b>{line}</div></div>
+        <button ref={btn} type="button" className="pa-btn ghost" style={{ marginTop: 8 }} onClick={onClose}>Done</button>
+      </div>
+    </div>
+  );
+}
+
+/** Money can reach the child: the account and the bank permission where the payments side uses them, else pocket money set. */
+function moneyReady(view: CapabilitiesView, mine: Mandate[]): boolean {
+  const s = view.setup;
+  if (!s) return false;
+  if (s.acceptsAccounts && !view.payee) return false;
+  if (s.automatic) return mine.some((m) => m.status === "active");
+  return !!view.allowance;
+}
+const readyKey = (childId: string): string => `pa.ready.${childId}`;
+function readySeen(childId: string): boolean { try { return localStorage.getItem(readyKey(childId)) !== null; } catch { return true; } }
+function markReadySeen(childId: string): void { try { localStorage.setItem(readyKey(childId), new Date().toISOString()); } catch { /* private mode: shows again next time */ } }
+
+/** Settings, simpler: one row per area, opened one at a time. Without parentTodayV2 the cards show as before. */
+function Fold({ on, id, open, setOpen, tile, art, title, status, children }: { on: boolean; id: string; open: string | null; setOpen: (id: string | null) => void; tile: string; art: string; title: string; status: React.ReactNode; children: React.ReactNode }) {
+  if (!on) return <>{children}</>;
+  const isOpen = open === id;
+  return (
+    <div className={`pa-fold${isOpen ? " open" : ""}`}>
+      <button type="button" className="pa-fold-row" aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? null : id); }}>
+        <span className="tile" style={{ background: tile }} aria-hidden="true"><img src={art} alt="" /></span>
+        <span className="pa-grow"><b>{title}</b><small>{status}</small></span>
+        <Chevron />
+      </button>
+      {isOpen ? <div className="pa-fold-body">{children}</div> : null}
+    </div>
+  );
+}
+
+
 /* ───────────── Money ───────────── */
 
-function Money({ view, name, colour, total, how, paused, flying, onSend, onPocket }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; paused: boolean; flying: number; onSend: () => void; onPocket: () => void }) {
+function Money({ v2 = false, view, name, colour, total, how, paused, flying, onSend, onPocket }: { v2?: boolean; view: CapabilitiesView; name: string; colour: string; total: number; how: How; paused: boolean; flying: number; onSend: () => void; onPocket: () => void }) {
   const a = view.allowance ?? null;
   const pays = [...(view.payments ?? [])];
   const jars = [{ id: "spend", name: "Spend", balance: view.account?.balance ?? 0, target: undefined as number | undefined }, ...(view.jars ?? []).map((j) => ({ id: j.id, name: j.name, balance: j.balance, target: j.target }))];
@@ -465,6 +901,45 @@ function Money({ view, name, colour, total, how, paused, flying, onSend, onPocke
     coin.current.classList.remove("go"); coin.current.getBoundingClientRect(); coin.current.classList.add("go");
   }, [flying]);
   const chip = how === "auto" ? ["ok", "Automatic"] : paused ? ["off", "Paused"] : ["wait", "You send it"];
+  const [allPays, setAllPays] = useState(false);
+  if (v2) {
+    const shown = allPays ? pays : pays.slice(0, 4);
+    return (
+      <div className="pa-stack pa-v2 pa-v2-money">
+        <h1 className="pa-h1" style={{ padding: "4px 4px 0" }}>Money</h1>
+        <div className="pa-card pa-v2-flow">
+          <div className="pa-row" style={{ justifyContent: "space-between" }}><span className="pa-eyebrow">How money reaches {name}</span><span className={`pa-chip ${chip[0]}`}>{chip[1]}</span></div>
+          <div className="pa-flow">
+            <div className="pa-node"><div className="bubble" style={{ background: "#111A14" }}>You</div>Your bank</div>
+            <div className="pa-track"><div className="pa-coin" ref={coin}><Dirham /></div></div>
+            <div className="pa-node"><div className="bubble" style={{ background: colour }}>{name.slice(0, 1)}</div>{view.payee ? view.payee.label : `${name}'s account`}</div>
+          </div>
+          {view.simulated ? <div style={{ textAlign: "center", marginBottom: 10 }}><SimulatedNote /></div> : null}
+          <button type="button" className="pa-btn block" onClick={onSend}>Send money</button>
+        </div>
+        <button type="button" className="pa-v2-pocket" onClick={onPocket}>
+          <span className="tile" aria-hidden="true"><img src={ART.coins} alt="" /></span>
+          <span className="pa-grow"><b>Pocket money</b><small>{a ? <Txt s={`${aed(a.amount)} ${allowanceWhen(a)}`} /> : "Not set yet"}</small></span>
+          <span className="go">{a ? "Change" : "Set up"}</span>
+        </button>
+        <div className="pa-section"><span>{name}'s jars</span><small><Amt n={total} /></small></div>
+        <div className="pa-v2-jars">
+          {jars.map((j, i) => {
+            const pct = Math.min(100, Math.round((j.balance / (j.target ?? max)) * 100));
+            const c = i === 0 ? "#1CB0F6" : JAR_COLOURS[(i - 1) % JAR_COLOURS.length] ?? "#FF9600";
+            return <div key={j.id} className="pa-v2-jar" style={{ background: c }}><b>{j.name}</b><span className="din"><Amt n={j.balance} />{j.target ? <small> of <Amt n={j.target} /></small> : null}</span>{j.target ? <i className="bar"><i style={{ width: `${pct}%` }} /></i> : null}</div>;
+          })}
+        </div>
+        <div className="pa-small" style={{ padding: "0 4px" }}>{name} decides what goes where. {view.account?.source === "suited-record" ? "Suited's record, not a bank balance." : "Read from the bank."}</div>
+        <div className="pa-card">
+          <div className="pa-h2" style={{ marginBottom: 4 }}>Payments</div>
+          {shown.map((p) => <PayRow key={p.id} p={p} name={name} />)}
+          {pays.length === 0 ? <div className="pa-muted" style={{ paddingTop: 8 }}>Nothing yet.</div> : null}
+          {pays.length > 4 && !allPays ? <button type="button" className="pa-link" onClick={() => { setAllPays(true); }}>See all {pays.length}</button> : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="pa-stack">
       <h1 className="pa-h1" style={{ padding: "4px 4px 0" }}>Money</h1>
@@ -557,7 +1032,7 @@ function Rewards({ view, name, onNew, onOpen }: { view: CapabilitiesView; name: 
         return (
           <button key={p.id} type="button" className="pa-reward" onClick={() => { onOpen(p.id); }}>
             <div className="sw" style={{ background: panelFor(p.capability) }}><img src={artFor(p)} alt="" /><span>{p.status === "open" ? `${done}/${tot || "?"}` : "✓"}</span></div>
-            <div className="pa-grow"><div className="pa-say">{p.gateName}</div><Prize p={p} /><small>{rewardLine(p)}</small></div>
+            <div className="pa-grow"><div className="pa-say">{p.gateName}</div><Prize p={p} /><small>{rewardLine(p)}{p.goal && view.grade && p.goal.grade !== view.grade.current ? ` · Grade ${p.goal.grade}` : ""}</small></div>
             <svg className="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
           </button>
         );
@@ -676,7 +1151,8 @@ function BankBalance({ view, name, api, childId, busy, run }: { view: Capabiliti
   );
 }
 
-function Settings({ view, name, api, childId, mine, busy, run, onPermission, guardianLabel, onSwitchGuardian, onConnectChild, family, me, onWriteRules, onAgree }: { view: CapabilitiesView; name: string; api: MoneyApi; childId: string; mine: Mandate[]; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; onPermission: () => void; guardianLabel: string; onSwitchGuardian?: () => void; onConnectChild?: () => void; family: FamilyAgreement | null | undefined; me: string | null; onWriteRules: () => void; onAgree: (f: FamilyAgreement) => void }) {
+function Settings({ v2 = false, view, name, api, childId, mine, busy, run, onPermission, guardianLabel, onSwitchGuardian, onConnectChild, family, me, onWriteRules, onAgree, onGrade }: { v2?: boolean; view: CapabilitiesView; name: string; api: MoneyApi; childId: string; mine: Mandate[]; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; onPermission: () => void; guardianLabel: string; onSwitchGuardian?: () => void; onConnectChild?: () => void; family: FamilyAgreement | null | undefined; me: string | null; onWriteRules: () => void; onAgree: (f: FamilyAgreement) => void; onGrade: (grade: number) => void }) {
+  const photosOn = useFeature("missionPhotos");
   const [holder, setHolder] = useState(name);
   const [iban, setIban] = useState("");
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
@@ -692,12 +1168,20 @@ function Settings({ view, name, api, childId, mine, busy, run, onPermission, gua
   const setup = view.setup;
   const consent = view.consent ?? null;
   const until = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const [fold, setFold] = useState<string | null>(null);
+  const [eachOn, setEachOn] = useState(() => approveEachPicked(childId));
+  const F = { on: v2, open: fold, setOpen: setFold };
+  const pronounWords = view.pronoun === "he" ? "He / him" : view.pronoun === "she" ? "She / her" : view.pronoun === "they" ? "They / them" : view.pronoun === "name" ? "Just the name" : "Not chosen";
   return (
-    <div className="pa-stack">
+    <div className={`pa-stack${v2 ? " pa-v2" : ""}`}>
       <h1 className="pa-h1">Settings</h1>
-      {family !== undefined ? <AgreementCard family={family} me={me} busy={busy === "agree" || busy === "rules"} onWrite={onWriteRules} onAgree={() => { if (family) onAgree(family); }} /> : null}
-      <PronounCard key={childId} name={name} value={view.pronoun} onSave={async (p) => { await api.setPronoun(childId, p); }} />
-      {PHOTOS_ON ? <MissionPhotos api={api} childId={childId} name={name} /> : null}
+      {v2 ? <div className="pa-section"><span>{name}</span></div> : null}
+      {family !== undefined ? <Fold {...F} id="rules" tile="#CE82FF" art={ART.padlock} title="Family rules" status={family && family.version > 0 ? `Version ${family.version}` : "Not written yet"}><AgreementCard family={family} me={me} busy={busy === "agree" || busy === "rules"} onWrite={onWriteRules} onAgree={() => { if (family) onAgree(family); }} /></Fold> : null}
+      {view.grade ? <Fold {...F} id="grade" tile="#2B70C9" art={ART.metro} title={`${name}'s grade`} status={`Grade ${view.grade.current}`}><GradeEditor name={name} grade={view.grade.current} busy={busy === "grade"} onSet={onGrade} check={false} /></Fold> : null}
+      <Fold {...F} id="pronoun" tile="#FF9600" art={ART.headphones} title={`How we talk about ${name}`} status={pronounWords}><PronounCard key={childId} name={name} value={view.pronoun} onSave={async (p) => { await api.setPronoun(childId, p); }} /></Fold>
+      {photosOn ? <Fold {...F} id="photos" tile="#1CB0F6" art={ART.key} title={`${name}'s mission photos`} status="Kept privately · you can delete them"><MissionPhotos api={api} childId={childId} name={name} /></Fold> : null}
+      {v2 ? <div className="pa-section"><span>Money</span></div> : null}
+      <Fold {...F} id="account" tile="#58CC02" art={ART.vault} title={`${name}'s account`} status={view.payee ? `${view.payee.label} · ending ${view.payee.last4}` : setup?.acceptsAccounts ? "Not added yet" : "You send from your banking app"}>
       <div className="pa-card">
         <span className="pa-eyebrow">{name}'s account</span>
         {view.payee && !changing ? (
@@ -733,8 +1217,21 @@ function Settings({ view, name, api, childId, mine, busy, run, onPermission, gua
           </>
         ) : <div className="pa-muted" style={{ marginTop: 6 }}>You send each payment from your own banking app to {name}'s account, and {name} confirms it arrived.</div>}
       </div>
+      </Fold>
+
+      {v2 && setup?.approvesEach && !(setup.automatic && current?.status === "active") ? (
+        <Fold {...F} id="each" tile="#1CB0F6" art={ART.coins} title="How payments are sent" status={eachOn ? "Approve each payment" : "I'll send it myself"}>
+          <div className="pa-card">
+            <button type="button" className="pa-choice" aria-pressed={eachOn} onClick={() => { setApproveEach(childId, true); setEachOn(true); }}>
+              <div className="pa-grow"><b>Approve each payment</b><small>Your bank opens with everything filled in. Confirm there.</small></div></button>
+            <button type="button" className="pa-choice" aria-pressed={!eachOn} onClick={() => { setApproveEach(childId, false); setEachOn(false); }}>
+              <div className="pa-grow"><b>I'll send it myself</b><small>Copy the details into your banking app. {name} confirms it arrived.</small></div></button>
+          </div>
+        </Fold>
+      ) : null}
 
       {setup?.automatic && view.payee ? (
+        <Fold {...F} id="auto" tile="#1CB0F6" art={ART.coins} title="Automatic payments" status={current?.status === "active" ? "On" : current?.status === "paused" ? "Paused" : current?.status === "pending" ? "Waiting for your bank" : "Off"}>
         <div className="pa-card">
           <span className="pa-eyebrow">How payments are sent</span>
           <button type="button" className="pa-choice" aria-pressed={current?.status === "active"} onClick={() => { if (!current) onPermission(); }}>
@@ -750,10 +1247,12 @@ function Settings({ view, name, api, childId, mine, busy, run, onPermission, gua
             </div>
           ) : null}
         </div>
+        </Fold>
       ) : null}
 
-      {setup?.readsBalances ? <BankBalance view={view} name={name} api={api} childId={childId} busy={busy} run={run} /> : null}
+      {setup?.readsBalances ? <Fold {...F} id="balance" tile="#FFC800" art={ART.piggy} title={`${name}'s balance`} status={view.bank?.status === "active" ? "Shared with Suited" : "Not shared"}><BankBalance view={view} name={name} api={api} childId={childId} busy={busy} run={run} /></Fold> : null}
 
+      <Fold {...F} id="consent" tile="#FF4B4B" art={ART.trophy} title="Learning and money" status={consent?.withdrawnAt ? "Consent withdrawn" : "Lessons can unlock rewards you approve"}>
       <div className="pa-card">
         <span className="pa-eyebrow">Learning and money</span>
         <div className="pa-muted" style={{ marginTop: 6 }}>{consent?.withdrawnAt ? `Withdrawn. ${name}'s lessons no longer unlock rewards. What ${name} earned stays earned.` : `You agreed that ${name}'s lessons can unlock rewards you approve. You can take this back any time; what ${name} earned stays earned.`}</div>
@@ -761,6 +1260,8 @@ function Settings({ view, name, api, childId, mine, busy, run, onPermission, gua
           : !confirmWithdraw ? <button type="button" className="pa-btn danger small" style={{ marginTop: 10 }} onClick={() => { setConfirmWithdraw(true); }}>Withdraw consent</button>
           : <div className="pa-row" style={{ marginTop: 10, gap: 8 }}><button type="button" className="pa-btn danger small" disabled={busy === "consent"} onClick={() => void run("consent", async () => { await api.setConsent(childId, false); setConfirmWithdraw(false); return "Consent withdrawn"; })}>Yes, withdraw</button><button type="button" className="pa-btn ghost small" onClick={() => { setConfirmWithdraw(false); }}>Keep it</button></div>}
       </div>
+      </Fold>
+      {v2 ? <div className="pa-section"><span>You</span></div> : null}
 
       {onConnectChild ? (
         <div className="pa-card pa-row"><div className="pa-grow"><b className="din" style={{ fontSize: 15 }}>Another child?</b><div className="pa-small">Sit with them and enter the code from their Money tab.</div></div><button type="button" className="pa-btn ghost small" onClick={onConnectChild}>Connect</button></div>

@@ -1,0 +1,109 @@
+/*
+ * The simpler Today, Money and Settings (feature parentTodayV2). Karl, 3 Dec: "a bit cluttered", and it needs
+ * good colour like the rest of the parent UI. Same register as the colour pass; colour now carries meaning:
+ * task money is sky blue, rewards are gold, set-up is a single quiet row, asks keep their purple.
+ * Everything is scoped under .pa-v2 (or a v2-only class) so today's screens are untouched.
+ */
+
+/* One decision at a time: the open card, then a short "Next" list. */
+.pa-v2 .pa-v2-call { display: grid; gap: 12px; }
+.pa-v2-next { display: grid; gap: 2px; padding: 12px 14px; }
+.pa-v2-next .pa-eyebrow { margin-bottom: 4px; }
+.pa-v2-row { display: flex; align-items: center; gap: 10px; min-height: 44px; text-align: left; font-weight: 700; font-size: 15px; color: var(--ink); border-top: 1px solid var(--line); }
+.pa-v2-next .pa-eyebrow + .pa-v2-row, .pa-v2-next .pa-v2-row:first-child { border-top: 0; }
+.pa-v2-row svg { color: var(--ink-3); flex: none; }
+.pa-v2-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot.tone-task { background: var(--sky); } .dot.tone-reward { background: var(--bee); } .dot.tone-ask { background: var(--beetle); }
+.dot.tone-setup { background: var(--fox); } .dot.tone-alert { background: var(--cardinal); }
+
+/* Set-up jobs fold into one row. */
+.pa-v2-setup { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; }
+.pa-v2-setup .tile, .pa-fold-row .tile, .pa-v2-pocket .tile { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--fox); }
+.pa-v2-setup .tile img, .pa-fold-row .tile img, .pa-v2-pocket .tile img { width: 30px; height: 30px; object-fit: contain; }
+.pa-v2-setup b, .pa-fold-row b, .pa-v2-pocket b { display: block; font-family: "DIN Round", sans-serif; font-size: 16px; font-weight: 700; }
+.pa-v2-setup small, .pa-fold-row small, .pa-v2-pocket small { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; line-height: 1.35; }
+.pa-v2-setup svg, .pa-fold-row svg { color: var(--ink-3); flex: none; }
+
+/* Colour that means something. Task money: the plan to approve sits on sky blue. */
+.pa-v2 .pa-chpanel:has(.pa-lst) { background: var(--sky); }
+.pa-v2 .pa-chpanel:has(.pa-lst) .pa-legend { color: #06324A; }
+.pa-v2 .tone-task .pa-post { box-shadow: inset 0 4px 0 var(--sky); }
+/* Rewards: gold. */
+.pa-v2 .tone-reward .pa-post { box-shadow: inset 0 4px 0 var(--bee); }
+.pa-v2 .pa-keep { background: #FFF4CC; border-radius: 18px; padding: 10px 12px; }
+.pa-v2 .pa-keep.warn { background: #FFE9D1; }
+/* Asks keep their purple; set-up and alerts their own edge. */
+.pa-v2 .tone-ask .pa-post { box-shadow: inset 0 4px 0 var(--beetle); }
+.pa-v2 .tone-setup .pa-post { box-shadow: inset 0 4px 0 var(--fox); }
+.pa-v2 .tone-alert .pa-post { box-shadow: inset 0 4px 0 var(--cardinal); }
+/* Shorter headlines read calmer at phone width. */
+.pa-v2 .pa-say { font-size: 19px; }
+
+/* Settings: one row per area, opened one at a time. */
+.pa-fold { background: var(--surface); border-radius: 22px; overflow: hidden; }
+.pa-fold-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; }
+.pa-fold-body { padding: 0 0 4px; }
+.pa-fold-body > .pa-card, .pa-fold-body > .pa-post { border-radius: 0; padding-top: 4px; }
+.pa-fold.open .pa-fold-row svg { transform: rotate(90deg); }
+
+/* Money: pocket money as a green block, jars as coloured tiles. */
+.pa-v2-flow .pa-flow { margin: 10px 0 12px; }
+.pa-v2-pocket { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px; border-radius: 24px; background: var(--brand); color: var(--brand-ink); }
+.pa-v2-pocket .tile { background: rgba(255, 255, 255, .9); }
+.pa-v2-pocket small { color: var(--brand-ink); opacity: .85; }
+.pa-v2-pocket .go { background: #fff; color: var(--ink); border-radius: 99px; padding: 9px 14px; font-weight: 800; font-size: 14px; flex: none; }
+.pa-v2-jars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pa-v2-jar { border-radius: 20px; padding: 12px 12px 14px; color: #fff; display: grid; gap: 4px; min-height: 92px; align-content: end; }
+.pa-v2-jar b { font-family: "DIN Round", sans-serif; font-size: 16px; }
+.pa-v2-jar > span { font-size: 18px; font-weight: 700; }
+.pa-v2-jar small { font-size: 12px; opacity: .9; font-weight: 700; }
+.pa-v2-jar .bar { display: block; height: 7px; border-radius: 99px; background: rgba(0, 0, 0, .18); overflow: hidden; margin-top: 4px; }
+.pa-v2-jar .bar i { display: block; height: 100%; border-radius: inherit; background: #fff; }
+
+/* Approve each payment: the parent's bank, details filled in (simulated until the provider is live). */
+.pa-bank { position: fixed; inset: 0; z-index: 60; background: #F4F6FA; display: flex; flex-direction: column; font-family: system-ui, -apple-system, sans-serif; animation: pa-rise .25s ease both; }
+.pa-bank .pa-bank-bar { background: #12345A; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) 18px 16px; font-weight: 700; font-size: 16px; }
+.pa-bank .pa-bank-bar small { font-size: 13px; font-weight: 500; opacity: .85; }
+.pa-bank .body { flex: 1; max-width: 480px; width: 100%; margin: 0 auto; padding: 22px 18px; display: flex; flex-direction: column; gap: 14px; }
+.pa-bank .hd { font-size: 19px; font-weight: 700; color: #12345A; }
+.pa-bank .box { background: #fff; border-radius: 14px; padding: 4px 14px; box-shadow: 0 1px 0 #DCE3EE; }
+.pa-bank .box > div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid #EDF1F6; font-size: 15px; }
+.pa-bank .box > div:first-child { border-top: 0; }
+.pa-bank .box span { color: #6B7C93; }
+.pa-bank .box b { color: #12345A; text-align: right; }
+.pa-bank .faceid { display: grid; place-items: center; color: #12345A; padding: 6px 0; }
+.pa-bank .approve { background: #12345A; color: #fff; border-radius: 12px; min-height: 52px; font-weight: 700; font-size: 16px; }
+.pa-bank .cancel { color: #12345A; font-weight: 700; padding: 10px; }
+.pa-bank .sim { display: flex; justify-content: center; }
+
+/* The shared simulated note (same look as src/simulated.tsx's home in premium.css, for this branch alone). */
+.pa-simnote { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ink-2, #5E6B63); background: var(--wash, #F1F3F0); border-radius: 999px; padding: 5px 10px 5px 9px; }
+.pa-simnote i { width: 7px; height: 7px; border-radius: 50%; background: var(--humpback, #2B70C9); flex: none; }
+
+/* ── Phone, iPad and laptop (Karl, 3 Dec: every screen for every size, not a stretched phone column) ── */
+.pa-v2-today { display: grid; gap: 12px; }
+@media (min-width: 820px) {
+  /* With parentTodayV2 the whole app shell gets room on iPad and laptop. */
+  .pa-wide .pa-col { max-width: 1120px; }
+  .pa-wide .pa-main { padding: 22px 28px 120px; }
+  .pa-wide .pa-tabs { padding-left: max(6px, calc((100% - 560px) / 2)); padding-right: max(6px, calc((100% - 560px) / 2)); }
+  /* Today: the child's moments and the open decision on the left; what's next, set-up, Frank and recent on the right. */
+  .pa-v2-today { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+  .pa-v2-side { position: sticky; top: 16px; }
+  /* Money: the flow and pocket money side by side, jars in a wider grid. */
+  .pa-wide .pa-v2:not(.pa-v2-today) .pa-v2-jars { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Settings: two columns of rows; an open row spans both. */
+  .pa-wide .pa-stack.pa-v2:has(> .pa-fold) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .pa-wide .pa-stack.pa-v2:has(> .pa-fold) > .pa-h1, .pa-wide .pa-stack.pa-v2:has(> .pa-fold) > .pa-section, .pa-wide .pa-stack.pa-v2:has(> .pa-fold) > .pa-fold.open { grid-column: 1 / -1; }
+}
+@media (min-width: 1180px) {
+  .pa-wide .pa-v2:not(.pa-v2-today) .pa-v2-jars { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pa-v2-today { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 22px; }
+}
+@media (min-width: 820px) {
+  .pa-wide .pa-v2-money { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  .pa-wide .pa-v2-money > :not(.pa-v2-flow):not(.pa-v2-pocket) { grid-column: 1 / -1; }
+  .pa-wide .pa-v2-money .pa-v2-pocket { align-self: stretch; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 18px; }
+  .pa-wide .pa-v2-money .pa-v2-pocket .pa-grow { flex: 1; }
+  .pa-wide .pa-v2-money .pa-v2-pocket b { font-size: 20px; }
+}

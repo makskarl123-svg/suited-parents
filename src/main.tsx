@@ -1,9 +1,5 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
-import App from "./App";
 import { CLERK_KEY } from "./auth";
-import "./styles.css";
-import "./premium.css";
+import { decide, INVITE_KEY, PUBLIC_HOME } from "./gate";
 
 // The dev guardian picker must never reach a real family.
 if (import.meta.env.PROD && !CLERK_KEY) {
@@ -12,8 +8,28 @@ if (import.meta.env.PROD && !CLERK_KEY) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
-createRoot(root).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+
+const inviteOnly = import.meta.env["VITE_INVITE_ONLY"] === "on";
+let stored: string | null = null;
+try { stored = localStorage.getItem(INVITE_KEY); } catch { /* private mode */ }
+const d = decide(window.location, inviteOnly, stored);
+
+const leave = (): void => { try { localStorage.removeItem(INVITE_KEY); } catch { /* ignore */ } window.location.replace(PUBLIC_HOME); };
+
+if (d.kind === "redirect") {
+  window.location.replace(d.to);
+} else if (d.kind === "join") {
+  void (async () => {
+    const { OnboardingApi } = await import("./onboarding/api");
+    const { MONEY_API } = await import("./onboarding/Flow");
+    // A new invite in the link is checked once, then kept on this device; a bad one is the public: back to www.
+    if (d.invite && d.invite !== stored) {
+      if (!(await OnboardingApi.inviteOk(MONEY_API, d.invite))) { if (inviteOnly) { leave(); return; } }
+      else { try { localStorage.setItem(INVITE_KEY, d.invite); } catch { /* ignore */ } }
+    }
+    if (window.location.search.includes("invite=")) window.history.replaceState(null, "", "/join");
+    (await import("./onboarding/boot")).boot(root);
+  })();
+} else {
+  void import("./boot-app").then((m) => { m.boot(root); });
+}
