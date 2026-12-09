@@ -129,6 +129,8 @@ export interface Challenges {
   start: () => void;
   againKey: (a: ChallengeAgain) => string;
   nudgeKey: (id: string) => string;
+  /** Simpler Today (parentTodayV2): shorter headlines and no fine print on the cards. */
+  compact?: boolean;
 }
 
 /** Everything challenge-shaped for one child. Calls nothing while the flag is off. */
@@ -344,6 +346,64 @@ const threadOf = (ch: Challenges, c: TopicChallenge): { domain: GoalsDomain; thr
 
 /* ───────────── Your call ───────────── */
 
+/** One card that needs the parent: a short label for the "next up" list, and the card itself. */
+export interface ChallengeCall { key: string; label: string; node: React.ReactNode }
+
+/**
+ * The cards that need the parent, in order. With `holdOffers` (the simpler Today), a new topic's offer,
+ * a "run it again" and a practice nudge wait while a real challenge is still going.
+ */
+export function challengeCalls(ch: Challenges, holdOffers = false): ChallengeCall[] {
+  if (!ch.on) return [];
+  const list = ch.data?.challenges ?? [];
+  const going = holdOffers && list.some((c) => isActive(c) && !isPractice(c) && c.id !== ch.justOn);
+  const out: ChallengeCall[] = [];
+  for (const c of list.filter((x) => x.status === "planned" && !isPractice(x))) out.push({ key: `approve-${c.id}`, label: `${ch.name}'s plan for ${taskWords(c.task).the}`, node: <ApproveCard key={c.id} ch={ch} c={c} /> });
+  for (const c of list.filter((x) => x.status === "approved" && x.payment?.status === "failed")) out.push({ key: `failed-${c.id}`, label: "A payment that didn't go through", node: <FailedCard key={c.id} ch={ch} c={c} /> });
+  for (const c of list.filter((x) => x.status === "receiptSubmitted" && x.receiptProblem)) out.push({ key: `receipt-${c.id}`, label: `${ch.name}'s receipt`, node: <ReceiptProblemCard key={c.id} ch={ch} c={c} /> });
+  if (!going) {
+    if (ch.suggestion) out.push({ key: `suggest-${ch.suggestion.thread.code}`, label: `The ${ch.suggestion.thread.name} challenge`, node: <TurnOnCard key={`${ch.childId}-${ch.suggestion.thread.code}`} ch={ch} s={ch.suggestion} /> });
+    if (!ch.suggestion && ch.again) out.push({ key: `again-${ch.again.thread}`, label: `Run ${ch.again.title} again`, node: <AgainCard key={`${ch.childId}-again-${ch.again.thread}`} ch={ch} a={ch.again} /> });
+    for (const c of ch.nudges) out.push({ key: `nudge-${c.id}`, label: `${ch.name}'s practice`, node: <NudgeCard key={`nudge-${c.id}`} ch={ch} c={c} /> });
+  }
+  return out;
+}
+
+/** The challenge just turned on, answered (it reads as done, so it is not a decision). */
+export function JustOnCard({ ch }: { ch: Challenges }) {
+  if (!ch.on) return null;
+  const fresh = (ch.data?.challenges ?? []).find((c) => c.id === ch.justOn && c.status === "on");
+  return fresh ? <OnCard ch={ch} c={fresh} /> : null;
+}
+
+/** Where the most important challenge stands, for Frank's note on the simpler Today. */
+export type ChallengeMoment =
+  | { kind: "result"; task: string; planned: number; spent: number; head: string; practice: boolean }
+  | { kind: "plan"; task: string; total: number }
+  | { kind: "shopping"; task: string; till: boolean }
+  | { kind: "learning"; task: string; topic: string; left: number }
+  | { kind: "planning"; task: string };
+
+export function challengeMoment(ch: Challenges): ChallengeMoment | null {
+  if (!ch.on) return null;
+  const live = (ch.data?.challenges ?? []).filter((c) => isActive(c)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const real = live.filter((c) => !isPractice(c));
+  const pick = (st: TopicChallenge["status"][]): TopicChallenge | undefined => real.find((c) => st.includes(c.status));
+  const res = pick(["checked", "reflected"]);
+  if (res?.check) return { kind: "result", task: taskWords(res.task).the, planned: res.check.plannedTotal, spent: res.check.actualTotal, head: howClose(res.check).head, practice: false };
+  const plan = pick(["planned"]);
+  if (plan?.plan) return { kind: "plan", task: taskWords(plan.task).the, total: plan.plan.total };
+  const shop = pick(["approved", "paid", "shopping", "receiptSubmitted"]);
+  if (shop) return { kind: "shopping", task: taskWords(shop.task).the, till: shop.approval?.payMode === "till" };
+  const on = pick(["on"]);
+  if (on) {
+    const t = threadOf(ch, on);
+    const left = t ? Math.max(0, t.thread.total - t.thread.done) : 0;
+    return left > 0 && !on.plan ? { kind: "learning", task: taskWords(on.task).the, topic: on.topic.title, left } : { kind: "planning", task: taskWords(on.task).the };
+  }
+  return null;
+}
+
 /** The cards that need the parent, for the Your call section of Today. */
 export function ChallengeCalls({ ch }: { ch: Challenges }) {
   if (!ch.on) return null;
@@ -372,9 +432,11 @@ function TurnOnCard({ ch, s }: { ch: Challenges; s: { domain: GoalsDomain; threa
   return (
     <article className="pa-post" id={`ch-suggest-${s.thread.code}`}>
       <Seen name={ch.name} child={false} when="now" />
-      <div className="pa-say"><Av ch={ch} />{ch.name} <em>is starting</em> {s.thread.name}. <em>At the end:</em> plan {w.a} <em>with real money.</em></div>
+      {ch.compact
+        ? <div className="pa-say"><Av ch={ch} />{ch.name} <em>is starting</em> {s.thread.name}. <em>Turn on the</em> {w.core} <em>challenge?</em></div>
+        : <div className="pa-say"><Av ch={ch} />{ch.name} <em>is starting</em> {s.thread.name}. <em>At the end:</em> plan {w.a} <em>with real money.</em></div>}
       <TopicArt title={s.thread.name} sub={`${s.domain.shortName} · ${s.thread.total} lessons`} done={s.thread.done} total={s.thread.total} />
-      <div className="pa-q">Turn on the challenge?</div>
+      {ch.compact ? null : <div className="pa-q">Turn on the challenge?</div>}
       <div className="pa-amounts pa-chamts" role="group" aria-label="Amount">
         {opts.map((v) => <button key={v} type="button" className={`pa-amt${v === rec ? " rec" : ""}`} aria-pressed={!other && amount === v} onClick={() => { setOther(false); setAmount(v); }}><Amt n={v} /></button>)}
         <button type="button" className="pa-amt" aria-pressed={other} onClick={() => { setOther(true); setAmount(null); }}>Other</button>
@@ -384,7 +446,9 @@ function TurnOnCard({ ch, s }: { ch: Challenges; s: { domain: GoalsDomain; threa
         <button type="button" className="pa-btn grow" disabled={!ok || ch.busy === "ch-on"} onClick={() => { if (ok) void ch.turnOn({ domain: s.domain.code, thread: s.thread.code, task: TASKS[0] ?? "Family dinner", amount }); }}>Turn on</button>
         <button type="button" className="pa-btn ghost" disabled={ch.busy === "ch-not-now"} onClick={() => { ch.notNow(s.domain.code, s.thread.code); }}>Not now</button>
       </div>
-      <div className="pa-fine">{ch.name} sees the goal now and plans once the lessons are done. You still approve {ch.r.their} budget and the payment at the end. Not now? {ch.name} can still try it as practice, with pretend money.</div>
+      {ch.compact
+        ? <div className="pa-fine">You approve the plan and the payment. Not now: practice with pretend money.</div>
+        : <div className="pa-fine">{ch.name} sees the goal now and plans once the lessons are done. You still approve {ch.r.their} budget and the payment at the end. Not now? {ch.name} can still try it as practice, with pretend money.</div>}
     </article>
   );
 }
@@ -479,7 +543,9 @@ function ApproveCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
   return (
     <article className="pa-post" id={`ch-${c.id}`}>
       <Seen name={ch.name} child={false} when={whenOf(plan.at)} />
-      <div className="pa-say"><Av ch={ch} />{ch.name} <em>{finished ? "finished" : "is learning"}</em> {c.topic.title}. <em>We challenged {ch.name} to plan {w.the}. Here is the budget:</em> <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>
+      {ch.compact
+        ? <div className="pa-say"><Av ch={ch} />{ch.name}'s <em>plan for</em> {w.the}: <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>
+        : <div className="pa-say"><Av ch={ch} />{ch.name} <em>{finished ? "finished" : "is learning"}</em> {c.topic.title}. <em>We challenged {ch.name} to plan {w.the}. Here is the budget:</em> <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>}
       <div className="pa-chpanel">
         <div className="pa-lst">
           {plan.lines.map((l, i) => <div key={i} className="pa-lr"><span>{l.spotted ? <i className="pa-spot" title={`${ch.name} spotted this price`} /> : null}{l.item}{l.qty > 1 ? ` × ${l.qty}` : ""}</span><b><Amt n={Math.round(l.price * l.qty * 100) / 100} /></b></div>)}

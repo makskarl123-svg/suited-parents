@@ -244,8 +244,8 @@
 .pa .pa-repentry span span { display: block; font-size: 13px; color: var(--ink-2); margin-top: 1px; }
 .pa .pa-repentry .rc { color: #B6BEB8; display: grid; }
 .pa .pa-repentry .new { display: inline-block; margin-left: 6px; vertical-align: 2px; font-size: 11px; font-weight: 800; background: var(--brand); color: var(--brand-ink); border-radius: 99px; padding: 2px 8px; font-family: "Manrope", sans-serif; }
-.pa .pa-simnote { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: #7A5E00; background: #FFF5D1; border-radius: 12px; padding: 7px 10px; }
-.mr .pa-simnote { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: #7A5E00; background: #FFF5D1; border-radius: 12px; padding: 7px 10px; margin-top: 10px; }
+/* The note's look lives with the shared SimulatedNote (today-v2.css); the report only spaces it. */
+.mr .pa-simnote { margin-top: 10px; }
 .pa .pa-report.link { cursor: pointer; text-align: left; width: 100%; }
 .pa .pa-report.link b { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 /* Amounts stay inline wherever they sit (some containers style their spans as blocks), as in the prototype. */

@@ -28,6 +28,14 @@ export const FEATURE_VITE = {
   advancedComingSoon: "VITE_ADVANCED_COMING_SOON",
   monthlyReport: "VITE_MONTHLY_REPORT",
   tonightsChat: "VITE_TONIGHTS_CHAT",
+  // Lane L, the simplified family experience (3 Dec): home learners only, schools unchanged.
+  gradeNotTier: "VITE_GRADE_NOT_TIER",
+  familyOnboarding: "VITE_FAMILY_ONBOARDING",
+  familyTabs: "VITE_FAMILY_TABS",
+  familySimple: "VITE_FAMILY_SIMPLE",
+  pathHome: "VITE_PATH_HOME",
+  badgeShelf: "VITE_BADGE_SHELF",
+  parentBilling: "VITE_PARENT_BILLING",
 } as const;
 
 export type FeatureName = keyof typeof FEATURE_VITE;
