@@ -16,6 +16,21 @@
 .fob a.cta { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .fob .sbtn[disabled], .fob .cta[disabled] { opacity: .5; cursor: default; }
 
+/* P3, who you are to the child (Karl, 9 Dec): the grade chips' look, wrapping, then the editable name. */
+.fob .rchips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.fob .rchips .gchip { height: 44px; padding: 0 4px; font-size: 15px; min-width: 0; }
+@media (min-width: 560px) { .fob .rchips { grid-template-columns: repeat(7, 1fr); } .fob .rchips .gchip { font-size: 14px; } }
+.fob .addname.callme input { height: 56px; font-size: 20px; }
+
+/* P7: the 2-day note, the cancel link, and the child-first card (no QR: the child's device moves on by itself). */
+.fob .kfb small { color: #5E6B63; font-size: 12px; }
+.fob .kask { display: grid; gap: 6px; justify-items: center; padding: 10px 0 6px; }
+.fob .kask b { font-family: "FOB DIN", sans-serif; font-size: 18px; color: #111A14; }
+.fob .kask span { color: #5E6B63; font-size: 14px; }
+.fob .kask .linked { color: #58A700; font-size: 16px; margin: 0; }
+/* Two or more children: a gap between their cards (they touched). */
+.fob #pairCards { display: grid; gap: 12px; }
+
 /* Testers only: a small button top-right, never shown to anyone else. */
 .fob .testertools { position: fixed; right: 12px; top: calc(8px + env(safe-area-inset-top)); z-index: 60; display: grid; gap: 6px; justify-items: end; }
 .fob .tt-btn { border: 0; border-radius: 99px; background: #111A14; color: #fff; font: 700 12px "FOB Manrope", system-ui, sans-serif; padding: 8px 12px; opacity: .75; }

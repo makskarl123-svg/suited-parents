@@ -12,7 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { QRCodeSVG } from "qrcode.react";
 import { SignIn } from "@clerk/clerk-react";
 import { Dirham } from "../dirham";
-import { OnboardingApi, type Day, type Kid, type LinkCode, type OnboardingRecord, type OnboardingState, type PocketMoney } from "./api";
+import { OnboardingApi, type CallRole, type Day, type Kid, type LinkCode, type OnboardingRecord, type OnboardingState, type PocketMoney } from "./api";
+import { askStore, type AskLink } from "./ask";
 import { useParent } from "./auth";
 
 export const MONEY_API: string = (import.meta.env["VITE_MONEY_API_URL"] as string | undefined) ?? "/api";
@@ -39,7 +40,10 @@ const FACES: [string, string][] = [["frank", "Frank"], ["amara", "Amara"], ["kai
 /** A child while the parent is still typing: son/daughter and grade start unpicked. */
 type Draft = Omit<Kid, "rel" | "grade"> & { rel?: "son" | "daughter"; grade?: number };
 const newDraft = (): Draft => ({ name: "", pm: { freq: "weekly", days: [5], dom: 1, amount: 20 }, rw: { amount: 20, per: "topic" }, topic: { key: "saving", reward: 25 } });
-const complete = (d: Draft): d is Kid => !!d.name.trim() && !!d.rel && !!d.grade;
+/** Who the grown-up is to the child, and the name each prefills (editable: Mum can become Mama, Dad can become Baba). */
+const ROLES: [CallRole, string, string][] = [["mum", "Mum", "Mum"], ["dad", "Dad", "Dad"], ["grandma", "Grandma", "Grandma"], ["grandpa", "Grandpa", "Grandpa"], ["aunt", "Aunt", "Aunty"], ["uncle", "Uncle", "Uncle"], ["other", "Other", ""]];
+const labelOk = (s: string | undefined): boolean => !!s && /^[\p{L}\p{M}' -]{1,20}$/u.test(s.trim()) && !!s.trim();
+const complete = (d: Draft): d is Kid => !!d.name.trim() && !!d.rel && !!d.grade && !!d.callMe && labelOk(d.callMe.label);
 
 const D = () => <Dirham />;
 const ord = (n: number): string => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
@@ -60,7 +64,9 @@ export function Flow() {
   const [step, setStepRaw] = useState<Step>("welcome");
   const [st, setSt] = useState<OnboardingState | null>(null);
   const [rec, setRec] = useState<OnboardingRecord | null>(null);
-  const [kids, setKids] = useState<Draft[]>([newDraft()]);
+  // Child first: a child's ask link pre-fills the first child's name (the parent still picks the rest).
+  const [ask, setAsk] = useState<AskLink | null>(() => askStore.get());
+  const [kids, setKids] = useState<Draft[]>(() => [{ ...newDraft(), name: askStore.get()?.name ?? "" }]);
   const [sameAll, setSameAll] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +93,13 @@ export function Flow() {
         if (!alive.v) return;
         setSt(s);
         if (!s.allowed) { setBlocked(true); return; }
+        // Child first: forget an ask that has run out or was already used.
+        const a = askStore.get();
+        if (a && !a.accepted) {
+          const ok = await api.ask(a.code).then((v) => v.ok).catch(() => false);
+          if (!stillHere()) return;
+          if (!ok) { askStore.clear(); setAsk(null); }
+        }
         let r = s.record ?? null;
         let consented = false;
         try { consented = sessionStorage.getItem(CONSENT_KEY) === "1"; } catch { /* ignore */ }
@@ -173,12 +186,12 @@ export function Flow() {
           {step === "plan" && st ? <Plan api={api} st={st} rec={rec} kids={kids.length} onRecord={adopt} onNext={() => void saveAnd(afterPlan)} /> : null}
           {step === "bank" ? <Bank api={api} rec={rec} onRecord={adopt} onNext={() => void saveAnd("child")} onNotUae={() => void saveAnd("kids", { region: "other" })} /> : null}
           {step === "child" ? <ChildAccounts api={api} kids={kids as Kid[]} onRecord={adopt} onNext={() => void saveAnd("kids")} /> : null}
-          {step === "kids" ? <KidsQr api={api} kids={kids as Kid[]} onDone={async () => { try { adopt((await api.done()).record); setStep("home"); } catch (e) { setErr((e as Error).message); } }} /> : null}
+          {step === "kids" ? <KidsQr api={api} kids={kids as Kid[]} ask={ask} onAsk={(a) => { setAsk(a); if (a) askStore.set(a); else askStore.clear(); }} onDone={async () => { try { adopt((await api.done()).record); setStep("home"); } catch (e) { setErr((e as Error).message); } }} /> : null}
           {step === "home" && rec && st ? <Home api={api} rec={rec} st={st} onRecord={adopt} /> : null}
         </div>
         <nav className="tabs" aria-label="Sections"><Tabs /></nav>
       </div>
-      {st?.tester && auth.signedIn ? <TesterTools api={api} rec={rec} onReset={() => { adopt(null); setKids([newDraft()]); setStep("account"); }} onRecord={(r) => { adopt(r); setStep("home"); }} /> : null}
+      {st?.tester && auth.signedIn ? <TesterTools api={api} rec={rec} onReset={() => { adopt(null); setKids([{ ...newDraft(), name: ask?.name ?? "" }]); setStep("account"); }} onRecord={(r) => { adopt(r); setStep("home"); }} /> : null}
     </div>
   );
 }
@@ -313,6 +326,15 @@ function AddKids({ kids, setKids, busy, onNext }: { kids: Draft[]; setKids: (k: 
             </div>
             <div className="lbl sm">Grade</div>
             <div className="gchips">{[1, 2, 3, 4, 5, 6, 7].map((g) => <button key={g} className="gchip" aria-pressed={k.grade === g} onClick={() => set(i, { grade: g, topic: { ...k.topic, key: k.grade === g ? k.topic.key : "saving" } })}>{g}</button>)}</div>
+            <div className="lbl sm">You are <span className="kn">{k.name.trim() || "their"}</span>{k.name.trim() ? "'s" : ""}</div>
+            <div className="rchips">{ROLES.map(([role, label, call]) => <button key={role} className="gchip" aria-pressed={k.callMe?.role === role} onClick={() => {
+              if (k.callMe?.role === role) return;
+              set(i, { callMe: { role, label: call } });
+              if (role === "other") window.setTimeout(() => document.getElementById(`callme-${i}`)?.focus(), 30);
+            }}>{label}</button>)}</div>
+            {k.callMe ? <label className="addname callme"><span>What does {k.name.trim() || "your child"} call you?</span>
+              <input id={`callme-${i}`} value={k.callMe.label} maxLength={20} autoComplete="off" placeholder="For example Mama"
+                onChange={(e) => set(i, { callMe: { role: k.callMe?.role ?? "other", label: e.target.value.replace(/[^\p{L}\p{M}' -]/gu, "").replace(/^\s+/, "") } })} /></label> : null}
           </div>
         ))}
       </div>
@@ -552,48 +574,128 @@ function AccountForm({ api, kid, i, one, onRecord }: { api: OnboardingApi; kid: 
   );
 }
 
-/* ── P7 Get each child started: same room, one scan ── */
-function KidsQr({ api, kids, onDone }: { api: OnboardingApi; kids: Kid[]; onDone: () => Promise<void> }) {
-  const [codes, setCodes] = useState<Record<string, LinkCode>>({});
+/* ── P7 Get each child started: same room, one scan ──
+ * Karl's platform standard (9 Dec): the in-room QR is single use and lasts 15 minutes, so it is fetched again a minute
+ * before it runs out (and when the tab comes back after it ran out) while this screen is open. "Not together right
+ * now?" makes the sent link and short code (single use, 2 days). "Cancel these codes" stops every live code for that
+ * child. Child first: the child who asked from their own device has no QR; their ask is accepted here and their device
+ * moves on by itself. */
+const REFRESH_EARLY = 60_000;
+function KidsQr({ api, kids, ask, onAsk, onDone }: { api: OnboardingApi; kids: Kid[]; ask: AskLink | null; onAsk: (a: AskLink | null) => void; onDone: () => Promise<void> }) {
+  const askKid = ask ? (kids.find((k) => !!k.id && k.id === ask.childId) ?? kids.find((k) => !!ask.name && k.name.trim().toLowerCase() === ask.name.toLowerCase()) ?? kids[0]) : undefined;
+  const [askFailed, setAskFailed] = useState(false);
+  const askId = askKid?.id && !askFailed ? askKid.id : undefined;
+  const [qr, setQr] = useState<Record<string, LinkCode>>({});
+  const [remote, setRemote] = useState<Record<string, LinkCode>>({});
   const [linked, setLinked] = useState<Record<string, boolean>>({});
   const [fb, setFb] = useState<Record<string, boolean>>({});
   const [sent, setSent] = useState<Record<string, boolean>>({});
-  const asked = useRef(false);
+  const timers = useRef<Record<string, number>>({});
+  const linkedRef = useRef<Record<string, boolean>>({});
+  const alive = useRef(true);
+  const live = (): boolean => alive.current;
+  const started = useRef(false);
+  const without = <T,>(m: Record<string, T>, id: string): Record<string, T> => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id));
+
+  const fetchQr = useCallback(async (id: string): Promise<void> => {
+    window.clearTimeout(timers.current[id]);
+    if (linkedRef.current[id] || !alive.current) return;
+    try {
+      const c = await api.link(id, "qr");
+      if (!live()) return;
+      if (c.status === "connected") { linkedRef.current[id] = true; setLinked((m) => ({ ...m, [id]: true })); return; }
+      setQr((m) => ({ ...m, [id]: c }));
+      const left = c.expiresAt ? Date.parse(c.expiresAt) - Date.now() - REFRESH_EARLY : 14 * 60_000;
+      timers.current[id] = window.setTimeout(() => { void fetchQr(id); }, Math.max(5_000, left));
+    } catch {
+      timers.current[id] = window.setTimeout(() => { void fetchQr(id); }, 15_000);
+    }
+  }, [api]);
+
   useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
-    // One child at a time: each code replaces that child's earlier one, and the service writes them in turn.
+    alive.current = true;
+    const pending = timers.current;
+    if (started.current) return;
+    started.current = true;
     void (async () => {
-      for (const k of kids) {
-        if (!k.id) continue;
-        try {
-          const c = await api.link(k.id);
-          setCodes((m) => ({ ...m, [c.childId]: c }));
-          if (c.status === "connected") setLinked((m) => ({ ...m, [c.childId]: true }));
-        } catch { /* the QR stays empty; reopening the step tries again */ }
+      // What stands already: who is linked, and a link or code sent earlier (a parent coming back sees it).
+      try {
+        const r = await api.links();
+        const l = Object.fromEntries(r.links.map((x) => [x.childId, x.status === "connected"]));
+        linkedRef.current = { ...l }; setLinked(l);
+        const rem = r.links.filter((x) => x.remote).map((x) => [x.childId, { childId: x.childId, status: "waiting" as const, kind: "remote" as const, ...x.remote }] as const);
+        setRemote(Object.fromEntries(rem)); setFb(Object.fromEntries(rem.map(([id]) => [id, true])));
+      } catch { /* the poll below catches up */ }
+      // Child first: the ask is for this child; no QR for them.
+      if (ask && askKid?.id && !ask.accepted) {
+        try { await api.acceptAsk(ask.code, askKid.id); onAsk({ ...ask, childId: askKid.id, accepted: true }); }
+        catch { setAskFailed(true); onAsk(null); void fetchQr(askKid.id); }
       }
+      // One child at a time: each code replaces that child's earlier one, and the service writes them in turn.
+      for (const k of kids) if (k.id && k.id !== (ask ? askKid?.id : undefined)) await fetchQr(k.id);
     })();
-  }, [api, kids]);
-  // "Noor is linked" the moment her device scans.
+    return () => { alive.current = false; Object.values(pending).forEach((t) => window.clearTimeout(t)); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to this step
+  }, []);
+
+  // Back on the tab after a code ran out (a phone asleep, another app): a fresh QR at once.
   useEffect(() => {
-    const t = window.setInterval(() => { api.links().then((r) => setLinked(Object.fromEntries(r.links.map((l) => [l.childId, l.status === "connected"])))).catch(() => undefined); }, 3000);
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      for (const [id, c] of Object.entries(qr)) if (c.expiresAt && Date.parse(c.expiresAt) - Date.now() < REFRESH_EARLY) void fetchQr(id);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [qr, fetchQr]);
+
+  // "Noor is linked" the moment her device scans; her codes stop refreshing.
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      api.links().then((r) => {
+        const l = Object.fromEntries(r.links.map((x) => [x.childId, x.status === "connected"]));
+        for (const [id, on] of Object.entries(l)) if (on) window.clearTimeout(timers.current[id]);
+        linkedRef.current = { ...l }; setLinked(l);
+      }).catch(() => undefined);
+    }, 3000);
     return () => window.clearInterval(t);
   }, [api]);
+
+  const notTogether = async (id: string) => {
+    setFb((m) => ({ ...m, [id]: true }));
+    if (remote[id]?.code) return;
+    try { const c = await api.link(id, "remote"); setRemote((m) => ({ ...m, [id]: c })); } catch { /* "..." stays; tapping again retries */ setFb((m) => ({ ...m, [id]: true })); }
+  };
   const send = async (k: Kid) => {
-    const c = k.id ? codes[k.id] : undefined;
+    const c = k.id ? remote[k.id] : undefined;
     if (!c?.url || !k.id) return;
     const text = `Open this on your device to join Suited: ${c.url}`;
     try { if (typeof navigator.share === "function") await navigator.share({ title: "Join Suited", text, url: c.url }); else await navigator.clipboard.writeText(c.url); } catch { /* closed */ }
     setSent((m) => ({ ...m, [k.id as string]: true }));
   };
+  const cancel = async (id: string) => {
+    try { await api.revokeLinks(id); } catch { return; }
+    setRemote((m) => without(m, id));
+    setQr((m) => without(m, id));
+    setFb((m) => ({ ...m, [id]: false })); setSent((m) => ({ ...m, [id]: false }));
+    void fetchQr(id);
+  };
   const k0 = kids[0];
   return (
     <div className="pstep on" id="p-kids">
       <div className="h1">{kids.length === 1 && k0 ? <>Get <span className="kn">{k0.name}</span> started</> : "Get your children started"}</div>
-      <p className="psub">Same room, one scan: open Suited on your child's device, tap "Scan to join" and point it at the code.</p>
+      {kids.some((k) => k.id !== askId) ? <p className="psub">Same room, one scan: open Suited on your child's device, tap "Scan to join" and point it at the code.</p> : null}
       <div id="pairCards">
         {kids.map((k) => {
-          const id = k.id ?? k.name; const c = codes[id];
+          const id = k.id ?? k.name; const c = qr[id]; const r = remote[id];
+          if (askId && id === askId) {
+            return (
+              <div className="kidscan" key={id}>
+                <div className="kask">
+                  {linked[id] ? <span className="linked"><i className="tick" />{k.name} is linked</span> : <><b>{k.name}'s device will move on by itself</b><span>No code needed: {k.name} asked from {her(k)} own device.</span></>}
+                </div>
+              </div>
+            );
+          }
           return (
             <div className="kidscan" key={id}>
               <b className="ksh">Scan this on {k.name}'s device</b>
@@ -602,8 +704,9 @@ function KidsQr({ api, kids, onDone }: { api: OnboardingApi; kids: Kid[]; onDone
                 {linked[id] ? <span className="linked"><i className="tick" />{k.name} is linked</span> : null}
               </div>
               <button className="kbtn ghost" disabled={!c?.url} onClick={() => { if (c?.url) window.location.assign(c.url); }}>{k.name} will use this device</button>
-              <button className="plink" onClick={() => setFb((m) => ({ ...m, [id]: true }))}>Not together right now?</button>
-              {fb[id] ? <div className="kfb"><button className="kbtn" onClick={() => void send(k)}>{sent[id] ? `Link sent to ${k.name}` : `Send ${k.name} a link`}</button><span>or type <b>{c?.code ?? "..."}</b> on {k.name}'s device</span></div> : null}
+              <button className="plink" onClick={() => void notTogether(id)}>Not together right now?</button>
+              {fb[id] ? <div className="kfb"><button className="kbtn" disabled={!r?.url} onClick={() => void send(k)}>{sent[id] ? `Link sent to ${k.name}` : `Send ${k.name} a link`}</button><span>or type <b>{r?.code ?? "..."}</b> on {k.name}'s device</span><small>Works once, for 2 days</small></div> : null}
+              {!linked[id] && (fb[id] || r) ? <button className="plink" onClick={() => void cancel(id)}>Cancel these codes</button> : null}
             </div>
           );
         })}

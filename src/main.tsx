@@ -22,12 +22,14 @@ if (d.kind === "redirect") {
   void (async () => {
     const { OnboardingApi } = await import("./onboarding/api");
     const { MONEY_API } = await import("./onboarding/Flow");
+    // Child first: a child's "Ask my grown-up" link (?ask=&n=&l=) is kept for this tab before the address is tidied.
+    (await import("./onboarding/ask")).captureAsk(window.location.search);
     // A new invite in the link is checked once, then kept on this device; a bad one is the public: back to www.
     if (d.invite && d.invite !== stored) {
       if (!(await OnboardingApi.inviteOk(MONEY_API, d.invite))) { if (inviteOnly) { leave(); return; } }
       else { try { localStorage.setItem(INVITE_KEY, d.invite); } catch { /* ignore */ } }
     }
-    if (window.location.search.includes("invite=")) window.history.replaceState(null, "", "/join");
+    if (/[?&](invite|ask)=/.test(window.location.search)) window.history.replaceState(null, "", "/join");
     (await import("./onboarding/boot")).boot(root);
   })();
 } else {
