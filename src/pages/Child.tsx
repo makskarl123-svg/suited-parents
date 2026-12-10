@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type AccountView, type AllowanceSchedule, type CapabilitiesView, type CapabilityView, type Mandate, type MoneyApi, type Payment, type Pledge, type PledgeReward, type TopUpRequest, type Transaction, type Verb } from "../api";
 import { MONTH_DATES, allowanceWhen, ordinal, scheduleOf, whenWords } from "../schedule";
+import { paymentTitle, topUpNote } from "../sender";
 
 const NAMES: Record<string, string> = { shops: "Shops", online: "Online", transport: "Transport", cash_out: "Cash out", peer_transfer: "Friends", ceiling: "Weekly limit" };
 /** One illustrated object per capability (public/money/art). Sprites stand in until the matched objects are generated. */
@@ -109,7 +110,7 @@ function DoRow({ view, childName, busy, onTopUp, onSetAllowance, onClearAllowanc
           </div>
           <input className="limit" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="A note for the card, e.g. Well done this week" aria-label="Note" style={{ width: "100%", marginTop: 10 }} />
           <div className="actions">
-            <button className="btn" disabled={busy === "top-up" || !ok} onClick={() => { onTopUp(n, note.trim() || "Top-up from you"); setOpen(null); setAmount(""); setNote(""); }}>Send AED {ok ? whole(n) : "…"}</button>
+            <button className="btn" disabled={busy === "top-up" || !ok} onClick={() => { onTopUp(n, topUpNote(note)); setOpen(null); setAmount(""); setNote(""); }}>Send AED {ok ? whole(n) : "…"}</button>
             <button className="btn ghost" onClick={() => { setOpen(null); }}>Cancel</button>
           </div>
         </div>
@@ -249,7 +250,7 @@ function Payments({ view, childName, busy, onSent, automatic }: { view: Capabili
             <div key={p.id} className="line" style={{ alignItems: "flex-start" }}>
               <span className="ic"><Obj src={p.kind === "pledge" ? "/money/art/trophy.webp" : p.kind === "allowance" ? "/money/art/coin-stack.webp" : ART_GIFT} /></span>
               <div className="body">
-                <b>{p.description}</b>
+                <b>{paymentTitle(p)}</b>
                 <small>AED {whole(p.amount)} · {dayLabel(p.createdAt)}{p.status === "failed" && p.failureReason ? ` · ${p.failureReason}` : ""}</small>
                 {p.status === "due" ? <div className="actions" style={{ marginTop: 8 }}><button className="btn small" disabled={busy === p.id} onClick={() => { onSent(p.id); }}>I've sent it</button></div> : null}
               </div>

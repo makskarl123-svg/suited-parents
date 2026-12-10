@@ -105,7 +105,7 @@ function Home({ identity, signOut, mode, guardianLabel }: { identity: ReturnType
         {!error && children !== null && children.length === 0 ? (
           <div className="shell">
             {header}
-            <div className="lbl">Signed in as {guardianLabel}</div>
+            <div className="lbl">{guardianLabel === "You" ? "Signed in" : `Signed in as ${guardianLabel}`}</div>
             <h1>No children <em>linked yet.</em></h1>
             <p className="sub">When your child's school enrols them in Suited Money and you give consent, they appear here. Nothing to do for now.</p>
           </div>
