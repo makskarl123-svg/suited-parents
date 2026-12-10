@@ -28,6 +28,8 @@
 .fob .kask b { font-family: "FOB DIN", sans-serif; font-size: 18px; color: #111A14; }
 .fob .kask span { color: #5E6B63; font-size: 14px; }
 .fob .kask .linked { color: #58A700; font-size: 16px; margin: 0; }
+/* Two or more children: a gap between their cards (they touched). */
+.fob #pairCards { display: grid; gap: 12px; }
 
 /* Testers only: a small button top-right, never shown to anyone else. */
 .fob .testertools { position: fixed; right: 12px; top: calc(8px + env(safe-area-inset-top)); z-index: 60; display: grid; gap: 6px; justify-items: end; }
