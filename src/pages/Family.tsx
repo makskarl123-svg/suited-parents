@@ -17,7 +17,7 @@ import { RewardPicker } from "./RewardPicker";
 import { MissionPhotos } from "./MissionPhotos";
 import { PronounCard, refer } from "../pronoun";
 import { useFeature } from "../features";
-import { SimulatedNote } from "../simulated";
+import { lastSimulated, SimulatedNote } from "../simulated";
 import "../today-v2.css";
 import { AgreementCard, RulesBuilder } from "./Rules";
 import { MonthlyReportView, ReportEntry, StoryEntry } from "./Report";
@@ -68,7 +68,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   const [mandates, setMandates] = useState<Mandate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void; sim?: boolean } | null>(null);
   const [sheet, setSheet] = useState<null | "give" | "send" | "pocket" | "reward" | "permission">(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{ amount: number; line: string } | null>(null);
@@ -137,15 +137,16 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
     if (moneyReady(view, mandates.filter((m) => m.childIds.includes(childId)))) { markReadySeen(childId); setReady(childId); }
   }, [v2, view, mandates, childId, ready]);
 
-  const say = (msg: string, undo?: () => void): void => {
+  /** ok false: an error, which never carries the "simulated" note. */
+  const say = (msg: string, undo?: () => void, ok = true): void => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ msg, ...(undo ? { undo } : {}) });
+    setToast({ msg, ...(undo ? { undo } : {}), ...(ok && lastSimulated() ? { sim: true } : {}) });
     toastTimer.current = setTimeout(() => { setToast(null); }, 4200);
   };
   const run = async (key: string, fn: () => Promise<unknown>): Promise<void> => {
     setBusy(key);
     try { const m = await fn(); if (typeof m === "string" && m) say(m); await load(); }
-    catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1)); }
+    catch (e) { const m = e instanceof Error && e.message ? e.message : "Something went wrong"; say(m.charAt(0).toUpperCase() + m.slice(1), undefined, false); }
     finally { setBusy(null); }
   };
   // Topic challenges: inert unless the moneyChallenges feature is on (features.ts).
@@ -205,6 +206,9 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
           {!view && !error ? <div className="pa-card pa-muted">Loading…</div> : null}
           {view && tab === "today" ? <TodayChoice v2={v2} view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} onGrade={setGrade} tonight={tonightOn ? <TonightCard key={`tonight-${childId}`} api={api} childId={childId} name={name} say={say} /> : null} reportEntry={reportOn ? <ReportEntry key={`report-${childId}`} api={api} childId={childId} name={name} onOpen={(month) => { setReport({ month, start: "summary" }); }} /> : null} /> : null}
           {view && tab === "money" ? <Money v2={v2} view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} story={reportOn ? <StoryEntry name={name} onOpen={() => { setReport({ month: "latest", start: "story" }); }} /> : null} /> : null}
+          {view && tab === "money" && view.card ? <CardPanel view={view} name={name} busy={busy}
+            onFreeze={(frozen) => void run("card", async () => { await api.setFrozen(childId, frozen); return frozen ? `${name}'s card is frozen` : `${name}'s card works again`; })}
+            onTry={() => void run("spend", async () => { const r = await api.simulatedSpend(childId, 6.5, "Canteen"); return r.transaction ? `${name} paid ${aed(6.5)} at the canteen` : "The card said no"; })} /> : null}
           {view && tab === "rewards" ? <Rewards view={view} name={name} onNew={() => { setSheet("reward"); }} onOpen={setDetail} /> : null}
           {view && tab === "settings" ? <Settings v2={v2} view={view} name={name} api={api} childId={childId} mine={mine} busy={busy} run={run} onPermission={() => { setSheet("permission"); }} guardianLabel={guardianLabel} onSwitchGuardian={onSwitchGuardian} onConnectChild={onConnectChild} family={family} me={me} onWriteRules={writeRules} onAgree={(fam) => void run("agree", async () => { setFamily((await api.agreeToAgreement(fam.familyId, fam.version)).family); return "You agreed to your family's rules"; })} onGrade={setGrade} /> : null}
         </main>
@@ -229,7 +233,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
       {rulesOpen && family ? <RulesBuilder api={api} kids={kids} family={family} onClose={() => { setRulesOpen(false); }} onSaved={(fam) => { setFamily(fam); setRulesOpen(false); setTab("settings"); say(`Saved. ${kids.length === 1 ? `${name} sees it` : "Your children see it"} and can agree in the Suited app`); }} /> : null}
       <ChallengeLayer ch={ch} />
       {report && reportOn ? <MonthlyReportView key={`${childId}-${report.month}-${report.start}`} api={api} childId={childId} name={name} colour={colour} month={report.month} start={report.start} onClose={() => { setReport(null); }} onTurnOn={async (n) => { await api.startChallenge(childId, { domain: n.domain, thread: n.thread, title: n.title, task: n.task, amount: n.amount }); say(`On. ${name} can see it`); await load(); }} /> : null}
-      {toast ? <div className="pa-toast" role="status"><span className="pa-grow"><Txt s={toast.msg} /></span>{toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button> : null}</div> : null}
+      {toast ? <div className="pa-toast" role="status"><span className="pa-grow"><Txt s={toast.msg} />{toast.sim ? <><br /><SimulatedNote tone="dark" /></> : null}</span>{toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button> : null}</div> : null}
       {ready === childId && view && !celebration ? <ReadyMoment name={name} view={view} onClose={() => { setReady(null); }} /> : null}
       {celebration ? <Celebrate name={name} amount={celebration.amount} line={celebration.line} onClose={() => { setCelebration(null); }} /> : null}
     </div>
@@ -364,6 +368,7 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
           <span className="pill"><Amt n={Math.round(saved)} />&nbsp;saved</span>
           <span className="pill">{lessons} {lessons === 1 ? "lesson" : "lessons"}</span>
         </div>
+        {view.simulated ? <SimulatedNote /> : null}
         <div className="pa-trust"><Lock />You set the limits · Stop any time</div>
       </div>
 
@@ -684,6 +689,7 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
           <span className="pill"><Amt n={Math.round(saved)} />&nbsp;saved</span>
           <span className="pill">{lessons} {lessons === 1 ? "lesson" : "lessons"}</span>
         </div>
+        {view.simulated ? <SimulatedNote /> : null}
         <div className="pa-trust"><Lock />You set the limits · Stop any time</div>
       </div>
 
@@ -931,6 +937,7 @@ function Money({ v2 = false, view, name, colour, total, how, paused, flying, onS
             <div className="pa-track"><div className="pa-coin" ref={coin}><Dirham /></div></div>
             <div className="pa-node"><div className="bubble" style={{ background: colour }}>{name.slice(0, 1)}</div>{view.payee ? view.payee.label : `${name}'s account`}</div>
           </div>
+          {view.simulated ? <div style={{ textAlign: "center", marginBottom: 10 }}><SimulatedNote /></div> : null}
           <button type="button" className="pa-btn block" onClick={onSend}>Send money</button>
         </div>
         <button type="button" className="pa-v2-pocket" onClick={onPocket}>
@@ -968,6 +975,7 @@ function Money({ v2 = false, view, name, colour, total, how, paused, flying, onS
           <div className="pa-node"><div className="bubble" style={{ background: colour }}>{name.slice(0, 1)}</div>{view.payee ? view.payee.label : `${name}'s account`}</div>
         </div>
         <div className="pa-muted" style={{ textAlign: "center" }}>{how === "auto" ? "Bank to bank, within the limits you approved." : `You send from your banking app; ${name} confirms when it lands.`}</div>
+        {view.simulated ? <div style={{ textAlign: "center", marginTop: 10 }}><SimulatedNote /></div> : null}
         <button type="button" className="pa-btn block" style={{ marginTop: 14 }} onClick={onSend}>Send money</button>
       </div>
       <div className="pa-card">
@@ -1408,4 +1416,28 @@ function TabIcon({ t }: { t: Tab }) {
   if (t === "money") return <svg {...p}><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M3 10h18M16 15h2" /></svg>;
   if (t === "rewards") return <svg {...p}><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M10 17h4" /></svg>;
   return <svg {...p}><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12z" /></svg>;
+}
+
+/**
+ * The child's card, when the bank behind Money has one (today only the Lean simulator for tester families; real Lean
+ * has no card controls, so this never shows for it). Freeze in one tap, recent card payments, and what the card refused.
+ */
+function CardPanel({ view, name, busy, onFreeze, onTry }: { view: CapabilitiesView; name: string; busy: string | null; onFreeze: (frozen: boolean) => void; onTry: () => void }) {
+  const frozen = view.card?.frozen === true;
+  const paid = (view.account?.transactions ?? []).filter((t) => t.amount < 0 && t.control !== undefined).slice(0, 4);
+  const refused = (view.account?.declines ?? []).slice(0, 3);
+  const why = (r: string): string => (r === "frozen" ? "card frozen" : r === "control_off" ? "that kind of payment is off" : r === "insufficient" ? "not enough money" : "over the weekly limit");
+  return (
+    <div className="pa-card" style={{ marginTop: 12 }}>
+      <div className="pa-row" style={{ justifyContent: "space-between" }}><div className="pa-h2">{name}'s card</div><span className={`pa-chip ${frozen ? "off" : "ok"}`}>{frozen ? "Frozen" : "On"}</span></div>
+      <div className="pa-muted" style={{ marginTop: 4 }}>{frozen ? `Nothing can be paid with it until you unfreeze it.` : `Freeze it in one tap if it goes missing.`}</div>
+      {paid.map((t) => <div key={t.id} className="pa-lrow"><div className="pa-grow"><b>{t.description}</b><div className="pa-muted">{ago(t.at)}</div></div><b className="din"><Amt n={-t.amount} /></b></div>)}
+      {refused.map((d) => <div key={d.id} className="pa-lrow"><div className="pa-grow"><b>{d.description}</b><div className="pa-muted">Refused: {why(d.reason)}</div></div><b className="din" style={{ color: "var(--ink-3)" }}><Amt n={d.amount} /></b></div>)}
+      <div className="pa-row" style={{ gap: 8, marginTop: 12 }}>
+        <button type="button" className={`pa-btn ${frozen ? "" : "ghost "}small`} disabled={busy === "card"} onClick={() => { onFreeze(!frozen); }}>{frozen ? "Unfreeze" : "Freeze"}</button>
+        {view.simulated ? <button type="button" className="pa-btn ghost small" disabled={busy === "spend"} onClick={onTry}>Try a canteen payment</button> : null}
+      </div>
+      {view.simulated ? <div style={{ marginTop: 10 }}><SimulatedNote /></div> : null}
+    </div>
+  );
 }
