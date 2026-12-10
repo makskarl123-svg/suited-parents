@@ -7,7 +7,7 @@
  * the child sees it. Every number comes from the Money service; every action is
  * one endpoint in its contract.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, type AllowanceSchedule, type BankApproval, type AskContext, type Bank, type PayeeCheck, type CapabilitiesView, type ChildSummary, type FamilyAgreement, type GradeNotice, type Mandate, type MoneyApi, type Payment, type Pledge, type TopUpRequest } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
@@ -22,6 +22,10 @@ import "../today-v2.css";
 import { AgreementCard, RulesBuilder } from "./Rules";
 import { MonthlyReportView, ReportEntry, StoryEntry } from "./Report";
 import { TonightCard } from "./Tonight";
+import { payerLabel, paymentTitle, topUpNote } from "../sender";
+
+/** The signed-in guardian's id, for "You" on their own payments. Never shown. */
+const Me = createContext<string | null>(null);
 
 type Tab = "today" | "money" | "rewards" | "settings";
 const ART = { coins: "/money/art/coin-stack.webp", gift: "/money/art/gift.webp", trophy: "/money/art/trophy.webp", jar: "/money/art/jar-coins.webp", vault: "/money/art/vault.webp", piggy: "/money/art/piggy.webp", key: "/money/art/key.webp", metro: "/money/art/metro.webp", padlock: "/money/art/padlock.webp", headphones: "/money/art/headphones.webp" };
@@ -186,6 +190,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   const total = view ? (view.account?.balance ?? 0) + (view.jars ?? []).reduce((s, j) => s + j.balance, 0) : 0;
 
   return (
+    <Me.Provider value={me}>
     <div className={`pa${v2 ? " pa-wide" : ""}`}>
       <div className="pa-col">
         <main className="pa-main">
@@ -193,7 +198,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
             <div className="pa-kids" role="group" aria-label="Your children">
               {kids.map((k, i) => (
                 <button key={k.childId} type="button" className="pa-kid" aria-pressed={k.childId === childId} onClick={() => { setChildId(k.childId); }}>
-                  <span className="pa-av" style={{ background: KID_COLOURS[i % KID_COLOURS.length] }}>{(k.displayName || "?").slice(0, 1).toUpperCase()}</span>{k.displayName || "Your child"}
+                  <span className="pa-av" style={{ background: KID_COLOURS[i % KID_COLOURS.length] }}>{(k.displayName || "?").slice(0, 1).toUpperCase()}</span><span className="nm">{k.displayName || "Your child"}</span>
                 </button>
               ))}
             </div>
@@ -225,7 +230,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
 
       {sheet === "give" && view ? <GiveSheet view={view} name={name} how={how} challenge={ch.available} onClose={() => { setSheet(null); }} onPick={(s) => { if (s === "challenge") { setSheet(null); ch.start(); } else setSheet(s); }} /> : null}
       {detail && view ? <RewardDetail view={view} name={name} id={detail} guardianLabel={guardianLabel} busy={busy} onClose={() => { setDetail(null); }} onCancel={(id) => { setDetail(null); void run(`cancel-${id}`, async () => { await api.cancelPledge(childId, id); return "Reward cancelled"; }); }} onCheer={(id) => void run(`cheer-${id}`, async () => { await api.cheer(childId, id); return `${name} got your heart`; })} /> : null}
-      {sheet === "send" && view ? <SendSheet name={name} how={how} onClose={() => { setSheet(null); }} onSend={(amount, note) => { setSheet(null); void run("send", async () => { const r = await api.topUp(childId, amount, note || `From ${guardianLabel}`); afterSend(r.payment); }); }} /> : null}
+      {sheet === "send" && view ? <SendSheet name={name} how={how} onClose={() => { setSheet(null); }} onSend={(amount, note) => { setSheet(null); void run("send", async () => { const r = await api.topUp(childId, amount, topUpNote(note)); afterSend(r.payment); }); }} /> : null}
       {sheet === "pocket" && view ? <PocketSheet view={view} onClose={() => { setSheet(null); }} onSave={(amount, when) => { setSheet(null); void run("pocket", async () => { await api.setAllowance(childId, amount, when); return `${aed(amount)} ${whenWords(when)}`; }); }} onStop={() => { setSheet(null); void run("pocket", async () => { await api.clearAllowance(childId); return "Pocket money stopped"; }); }} /> : null}
       {sheet === "reward" && view ? <RewardPicker api={api} childId={childId} name={name} view={view} guardianLabel={guardianLabel} autoLimit={active ? active.limits.maxPerPayment : null} onClose={() => { setSheet(null); }} onSaved={(msg) => { setSheet(null); setTab("rewards"); say(msg); void load(); }} /> : null}
       {sheet === "permission" && view ? <PermissionSheet name={name} onClose={() => { setSheet(null); }} onStart={(pp, pw, wk) => { setSheet(null); void run("mandate", async () => { const r = await api.createMandate([childId], pp, pw, wk); window.open(r.mandate.authorisationUrl, "_blank", "noopener"); return "Your bank has opened in a new tab. Approve there, then come back."; }); }} /> : null}
@@ -237,6 +242,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
       {ready === childId && view && !celebration ? <ReadyMoment name={name} view={view} onClose={() => { setReady(null); }} /> : null}
       {celebration ? <Celebrate name={name} amount={celebration.amount} line={celebration.line} onClose={() => { setCelebration(null); }} /> : null}
     </div>
+    </Me.Provider>
   );
 }
 
@@ -449,10 +455,10 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
         <article key={p.id} className="pa-post">
           <Seen name={name} child={false} when="Waiting for you" />
           <div className="pa-say">Send <Amt n={p.amount} /> <em>from your banking app</em></div>
-          <div className="pa-why">{p.description}. Copy the details, pay in your bank, then tap below.</div>
+          <div className="pa-why">{paymentTitle(p)}. Copy the details, pay in your bank, then tap below.</div>
           {view.payee ? <CopyRow label={`To · ${view.payee.label}`} value={`Account ending ${view.payee.last4}`} copy={view.payee.last4} /> : null}
           <CopyRow label="Amount" value={aed(p.amount)} copy={p.amount.toFixed(2)} />
-          <CopyRow label="Reference" value={`Suited ${p.description}`.slice(0, 34)} copy={`Suited ${p.description}`.slice(0, 34)} />
+          <CopyRow label="Reference" value={`Suited ${paymentTitle(p)}`.slice(0, 34)} copy={`Suited ${paymentTitle(p)}`.slice(0, 34)} />
           <div className="pa-acts"><button type="button" className="pa-btn block" disabled={busy === p.id} onClick={() => void run(p.id, async () => { const r = await api.markSent(childId, p.id); return r.payment.status === "confirmed" ? `${name} already said it arrived` : `Thanks. ${name} will confirm when it lands`; })}>I've sent it</button></div>
         </article>
       ))}
@@ -483,17 +489,19 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
 /** One payment as a sentence: "You sent Maya ⃃30 pocket money". */
 function RecentPost({ p, name }: { p: Payment; name: string }) {
   const st = payState(p, name);
-  const gate = /^Pledge kept: (.*) done$/.exec(p.description)?.[1];
-  const note = p.kind === "ask" ? p.description.replace(/^Top-up from [^:]*:\s*/, "") : p.description;
+  const who = payerLabel(p, useContext(Me));
+  const title = paymentTitle(p);
+  const gate = /^Pledge kept: (.*) done$/.exec(title)?.[1];
+  const note = p.kind === "ask" ? title.replace(/^Top-up from [^:]*:\s*/, "") : title;
   return (
     <div className="pa-post quiet">
       <Seen name={name} child when={day(p.createdAt)} end={<span className={`pa-chip ${st[0]}`}>{st[1]}</span>} />
       <div className="pa-say">
-        {p.kind === "allowance" ? <>You <em>sent</em> {name} <Amt n={p.amount} /> <em>pocket money</em></>
-          : p.kind === "pledge" ? <>You <em>sent</em> <Amt n={p.amount} /> <em>for finishing</em> {gate ?? "a reward"}</>
-          : p.kind === "ask" ? <>You <em>said yes to</em> <Amt n={p.amount} /> <em>for</em> {note}</>
-          : p.kind === "challenge" ? <>You <em>sent</em> {name} <Amt n={p.amount} /> <em>of</em> task money <em>·</em> {note.replace(/^Task money:\s*/, "")}</>
-          : <>You <em>sent</em> {name} <Amt n={p.amount} />{note && !/^From /.test(note) ? <> <em>·</em> {note}</> : null}</>}
+        {p.kind === "allowance" ? <>{who} <em>sent</em> {name} <Amt n={p.amount} /> <em>pocket money</em></>
+          : p.kind === "pledge" ? <>{who} <em>sent</em> <Amt n={p.amount} /> <em>for finishing</em> {gate ?? "a reward"}</>
+          : p.kind === "ask" ? <>{who} <em>said yes to</em> <Amt n={p.amount} /> <em>for</em> {note}</>
+          : p.kind === "challenge" ? <>{who} <em>sent</em> {name} <Amt n={p.amount} /> <em>of</em> task money <em>·</em> {note.replace(/^Task money:\s*/, "")}</>
+          : <>{who} <em>sent</em> {name} <Amt n={p.amount} />{note && !/^From /.test(note) && note !== "Top-up" && note !== "Pocket money" ? <> <em>·</em> {note}</> : null}</>}
       </div>
     </div>
   );
@@ -641,7 +649,7 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
     const pays = (await api.payments(childId)).payments;
     afterSend(pays.find((x) => x.id === out.request.paymentId));
   })} /> });
-  for (const p of toSend) calls.push({ key: p.id, label: `Send ${aed(p.amount)}: ${p.description}`, tone: "task", node: <SendCardV2 key={p.id} p={p} view={view} name={name} childId={childId} api={api} busy={busy} run={run} say={say} /> });
+  for (const p of toSend) calls.push({ key: p.id, label: `Send ${aed(p.amount)}: ${paymentTitle(p)}`, tone: "task", node: <SendCardV2 key={p.id} p={p} view={view} name={name} childId={childId} api={api} busy={busy} run={run} say={say} /> });
 
   // Set-up jobs: one row until opened.
   const gradeCheck = needsGradeCheck(view);
@@ -793,12 +801,12 @@ function SendCardV2({ p, view, name, childId, api, busy, run, say }: { p: Paymen
     <article className="pa-post">
       <Seen name={name} child={false} when="Waiting for you" />
       <div className="pa-say">Send <Amt n={p.amount} /> <em>to</em> {name}</div>
-      <div className="pa-why">{p.description}.</div>
+      <div className="pa-why">{paymentTitle(p)}.</div>
       {copying ? (
         <>
           {view.payee ? <CopyRow label={`To · ${view.payee.label}`} value={`Account ending ${view.payee.last4}`} copy={view.payee.last4} /> : null}
           <CopyRow label="Amount" value={aed(p.amount)} copy={p.amount.toFixed(2)} />
-          <CopyRow label="Reference" value={`Suited ${p.description}`.slice(0, 34)} copy={`Suited ${p.description}`.slice(0, 34)} />
+          <CopyRow label="Reference" value={`Suited ${paymentTitle(p)}`.slice(0, 34)} copy={`Suited ${paymentTitle(p)}`.slice(0, 34)} />
           <div className="pa-acts"><button type="button" className="pa-btn block" disabled={busy === p.id} onClick={() => void run(p.id, async () => { const r = await api.markSent(childId, p.id); return r.payment.status === "confirmed" ? `${name} already said it arrived` : `Thanks. ${name} will confirm when it lands`; })}>I've sent it</button></div>
           {inBank ? <div className="pa-links"><button type="button" className="pa-link" onClick={() => { setCopying(false); }}>Approve in my bank instead</button></div> : null}
         </>
@@ -1006,10 +1014,11 @@ function payState(p: Payment, name: string): [string, string] {
 
 function PayRow({ p, name }: { p: Payment; name: string }) {
   const st = payState(p, name);
+  const who = payerLabel(p, useContext(Me));
   const [art, bg] = p.kind === "pledge" ? [ART.trophy, "#FFC800"] : p.kind === "allowance" ? [ART.coins, "#58CC02"] : [ART.gift, "#1CB0F6"];
   return (
     <div className="pa-lrow"><div className="ic" style={{ background: bg }}><img src={art} alt="" /></div>
-      <div className="pa-grow"><b>{p.description}</b><small>{day(p.createdAt)}{p.status === "failed" && p.failureReason ? ` · ${p.failureReason}` : ""}</small></div>
+      <div className="pa-grow"><b>{paymentTitle(p)}</b><small>{who === "You" ? "You sent it" : `From ${who}`} · {day(p.createdAt)}{p.status === "failed" && p.failureReason ? ` · ${p.failureReason}` : ""}</small></div>
       <div style={{ display: "grid", justifyItems: "end", gap: 4 }}><span className="amt"><Amt n={p.amount} plus /></span><span className={`pa-chip ${st[0]}`}>{st[1]}</span></div>
     </div>
   );
