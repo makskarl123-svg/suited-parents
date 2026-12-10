@@ -7,12 +7,13 @@
  *            MODE is production (see main.tsx).
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { ClerkProvider, SignIn, SignedIn, SignedOut, UserButton, useAuth } from "@clerk/clerk-react";
+import { ClerkProvider, SignIn, SignedIn, SignedOut, UserButton, useAuth, useUser } from "@clerk/clerk-react";
 import type { Identity } from "./api";
+import { selfLabel } from "./sender";
 
 interface AuthValue {
   identity: Identity;
-  /** Who the service will see us as, for display. */
+  /** The signed-in parent on their own screens: their name, else "You". Never their id or email. */
   guardianLabel: string;
   signOut?: () => void;
   mode: "clerk" | "dev";
@@ -48,13 +49,15 @@ function ClerkAuth({ publishableKey, children }: { publishableKey: string; child
 }
 
 function ClerkBridge({ children }: { children: ReactNode }) {
-  const { getToken, userId, signOut } = useAuth();
+  const { getToken, signOut } = useAuth();
+  const { user } = useUser();
+  const label = selfLabel(user);
   const value = useMemo<AuthValue>(() => ({
     mode: "clerk",
-    guardianLabel: userId ?? "",
+    guardianLabel: label,
     identity: { headers: async () => { const h: Record<string, string> = {}; const t = await getToken(); if (t) h["authorization"] = `Bearer ${t}`; return h; } },
     signOut: () => void signOut(),
-  }), [getToken, userId, signOut]);
+  }), [getToken, label, signOut]);
   return <Ctx.Provider value={value}><div className="top"><span /><UserButton /></div>{children}</Ctx.Provider>;
 }
 

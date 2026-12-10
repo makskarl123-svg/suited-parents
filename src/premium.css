@@ -30,9 +30,19 @@
 .pa-col { max-width: 520px; margin: 0 auto; min-height: 100vh; background: var(--wash); position: relative; display: flex; flex-direction: column; }
 @media (min-width: 900px) { .pa { padding: 24px 0; } .pa-col { min-height: calc(100vh - 48px); border-radius: 32px; overflow: hidden; box-shadow: 0 20px 50px -24px rgba(17, 26, 20, .35); } }
 .pa-main { flex: 1; padding: 16px 16px 120px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-.pa-stack { display: grid; gap: 12px; }
+.pa-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .pa-row { display: flex; align-items: center; gap: 12px; }
 .pa-grow { flex: 1; min-width: 0; }
+/*
+ * Nothing runs off a phone, whatever the names (10 Dec: a long sender pushed the Money page past 390px).
+ * Grid tracks may shrink below their content (minmax(0, 1fr) above), and any text that can carry a name,
+ * a note or a bank label breaks a long word rather than widening the page.
+ */
+.pa-main { min-width: 0; }
+.pa-h1, .pa-h2, .pa-eyebrow, .pa-muted, .pa-small, .pa-section > span, .pa-node, .pa-lrow b, .pa-lrow small, .pa-jar span, .pa-say, .pa-why, .pa-v2-jar b, .pa-v2-pocket small, .pa-card .pa-grow { overflow-wrap: anywhere; }
+.pa-kids { min-width: 0; }
+.pa-kid { max-width: 100%; min-width: 0; }
+.pa-kid .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pa-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .pa-kids { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -166,7 +176,7 @@
 .pa-coin.go { animation: pa-travel 1.4s cubic-bezier(.5, 0, .3, 1) forwards; }
 @keyframes pa-travel { 0% { left: 0; transform: scale(.6); } 15% { transform: scale(1); } 85% { transform: scale(1); } 100% { left: calc(100% - 32px); transform: scale(.8); opacity: 0; } }
 
-.pa-jar { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pa-jar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .pa-jar:first-child { border-top: 0; }
 .pa-jar span { font-weight: 600; font-size: 15px; }
 .pa-jar b { font-family: "DIN Round", sans-serif; font-size: 15px; font-variant-numeric: tabular-nums; }

@@ -96,7 +96,7 @@ export interface Goals { childId: string; grade: number; domains: GoalsDomain[];
  * sent: moving. confirmed: by the bank, or by the parent and the child together. failed: refused.
  */
 export type PaymentStatus = "due" | "sent" | "detected" | "confirmed" | "failed";
-export interface Payment { id: string; childId: string; kind: "allowance" | "pledge" | "ask" | "top-up" | "challenge"; moneyKind?: "task" | "reward"; challengeId?: string; amount: number; currency: string; description: string; fromGuardianId: string; status: PaymentStatus; history: { status: PaymentStatus; at: string; by: string; note?: string }[]; confirmedBy?: "provider" | "bank-read" | "family"; parentSaidSentAt?: string; childSaidReceivedAt?: string; failureReason?: string; createdAt: string }
+export interface Payment { id: string; childId: string; kind: "allowance" | "pledge" | "ask" | "top-up" | "challenge"; moneyKind?: "task" | "reward"; challengeId?: string; amount: number; currency: string; description: string; fromGuardianId: string; /** Who sent it, in words (the Money service, Dec 2026). Never an id. */ from?: { label: string | null; name: string | null } | null; status: PaymentStatus; history: { status: PaymentStatus; at: string; by: string; note?: string }[]; confirmedBy?: "provider" | "bank-read" | "family"; parentSaidSentAt?: string; childSaidReceivedAt?: string; failureReason?: string; createdAt: string }
 
 /** The child's own account, as Suited shows it. The IBAN stays with the payments provider. */
 export interface Payee { label: string; last4: string; registeredAt: string; check?: { result: PayeeCheck["result"]; maskedName?: string; bankName?: string; at: string } | null }
