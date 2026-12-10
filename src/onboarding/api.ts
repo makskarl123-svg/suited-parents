@@ -3,7 +3,10 @@
  * plan and lists every topic; the app only shows what it is told.
  */
 export type Day = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-/** Who the grown-up is to this child (Karl, 9 Dec: a child never calls a parent by first name), and what the child calls them. */
+/**
+ * Who the grown-up is to this child and what the child calls them (Karl, 9 Dec). The child's money card shows this on
+ * top and the grown-up's real name beneath ("From Sara Ahmed"; Karl, 10 Dec).
+ */
 export type CallRole = "mum" | "dad" | "grandma" | "grandpa" | "aunt" | "uncle" | "other";
 export interface CallMe { role: CallRole; label: string }
 export interface PocketMoney { freq: "weekly" | "biweekly" | "monthly"; days: Day[]; dom: number | "last"; amount: number }
