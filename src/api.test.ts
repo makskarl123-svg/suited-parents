@@ -39,14 +39,14 @@ describe("MoneyApi", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Send at least the plan's AED 286" }), { status: 400 }));
     vi.stubGlobal("fetch", fetchMock);
     const api = new MoneyApi("/api", identity);
-    await api.startChallenge("omar", { domain: "FL", thread: "MB", task: "Family dinner", amount: 300, leftoverRule: "keep" });
+    await api.startChallenge("omar", { domain: "FL", thread: "MB", task: "Family dinner", amount: 300 });
     await api.approveChallenge("omar", "c1", "send", 290);
-    await api.closeChallenge("omar", "c1", "save", "jar-1");
+    await api.closeChallenge("omar", "c1");
     const calls = fetchMock.mock.calls as [string, RequestInit][];
     expect(calls.map(([u, i]) => [u, i.method])).toEqual([["/api/children/omar/challenges", "POST"], ["/api/children/omar/challenges/c1/approve", "POST"], ["/api/children/omar/challenges/c1/close", "POST"]]);
-    expect(JSON.parse(calls[0]?.[1].body as string)).toEqual({ domain: "FL", thread: "MB", task: "Family dinner", amount: 300, leftoverRule: "keep" });
+    expect(JSON.parse(calls[0]?.[1].body as string)).toEqual({ domain: "FL", thread: "MB", task: "Family dinner", amount: 300 });
     expect(JSON.parse(calls[1]?.[1].body as string)).toEqual({ payMode: "send", sendAmount: 290 });
-    expect(JSON.parse(calls[2]?.[1].body as string)).toEqual({ rule: "save", jarId: "jar-1" });
+    expect(JSON.parse(calls[2]?.[1].body as string)).toEqual({});
     await expect(api.approveChallenge("omar", "c1", "send", 100)).rejects.toMatchObject({ status: 400, message: "Send at least the plan's AED 286" } satisfies Partial<ApiError>);
   });
 
