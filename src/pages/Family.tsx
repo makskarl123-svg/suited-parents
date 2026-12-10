@@ -20,6 +20,8 @@ import { useFeature } from "../features";
 import { lastSimulated, SimulatedNote } from "../simulated";
 import "../today-v2.css";
 import { AgreementCard, RulesBuilder } from "./Rules";
+import { MonthlyReportView, ReportEntry, StoryEntry } from "./Report";
+import { TonightCard } from "./Tonight";
 import { payerLabel, paymentTitle, topUpNote } from "../sender";
 
 /** The signed-in guardian's id, for "You" on their own payments. Never shown. */
@@ -78,6 +80,17 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
   const [family, setFamily] = useState<FamilyAgreement | null | undefined>(undefined);
   const [me, setMe] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  // The monthly report and Tonight's chat: one gate each (tester ring, FLAGS.md).
+  const reportOn = useFeature("monthlyReport");
+  const tonightOn = useFeature("tonightsChat");
+  const [report, setReport] = useState<{ month: string; start: "summary" | "story" } | null>(null);
+  // "This goes into Omar's December report" on a finished challenge opens that month's report.
+  useEffect(() => {
+    if (!reportOn) return;
+    const open = (e: Event): void => { const m = (e as CustomEvent<{ month?: string }>).detail.month; setReport({ month: m ?? "latest", start: "summary" }); };
+    window.addEventListener("suited:open-report", open);
+    return () => { window.removeEventListener("suited:open-report", open); };
+  }, [reportOn]);
   const [flying, setFlying] = useState(0);
   // The simpler Today, Money and Settings, and the "Suited Money is ready" moment (tester ring until Karl switches it on).
   const v2 = useFeature("parentTodayV2");
@@ -196,8 +209,8 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
           </div>
           {error ? <div className="pa-err">{error}</div> : null}
           {!view && !error ? <div className="pa-card pa-muted">Loading…</div> : null}
-          {view && tab === "today" ? <TodayChoice v2={v2} view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} onGrade={setGrade} /> : null}
-          {view && tab === "money" ? <Money v2={v2} view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} /> : null}
+          {view && tab === "today" ? <TodayChoice v2={v2} view={view} name={name} colour={colour} total={total} how={how} pending={pending} busy={busy} run={run} afterSend={afterSend} say={say} api={api} childId={childId} onSetup={() => { setTab("settings"); window.scrollTo({ top: 0 }); }} stopped={stopped} onReapprove={() => { setSheet("permission"); }} onAllPayments={() => { setTab("money"); window.scrollTo({ top: 0 }); }} family={family} onWriteRules={writeRules} ch={ch} onGrade={setGrade} tonight={tonightOn ? <TonightCard key={`tonight-${childId}`} api={api} childId={childId} name={name} say={say} /> : null} reportEntry={reportOn ? <ReportEntry key={`report-${childId}`} api={api} childId={childId} name={name} onOpen={(month) => { setReport({ month, start: "summary" }); }} /> : null} /> : null}
+          {view && tab === "money" ? <Money v2={v2} view={view} name={name} colour={colour} total={total} how={how} paused={!!paused} flying={flying} onSend={() => { setSheet("send"); }} onPocket={() => { setSheet("pocket"); }} story={reportOn ? <StoryEntry name={name} onOpen={() => { setReport({ month: "latest", start: "story" }); }} /> : null} /> : null}
           {view && tab === "money" && view.card ? <CardPanel view={view} name={name} busy={busy}
             onFreeze={(frozen) => void run("card", async () => { await api.setFrozen(childId, frozen); return frozen ? `${name}'s card is frozen` : `${name}'s card works again`; })}
             onTry={() => void run("spend", async () => { const r = await api.simulatedSpend(childId, 6.5, "Canteen"); return r.transaction ? `${name} paid ${aed(6.5)} at the canteen` : "The card said no"; })} /> : null}
@@ -224,6 +237,7 @@ export function Family({ api, kids, guardianLabel, onSwitchGuardian, onConnectCh
 
       {rulesOpen && family ? <RulesBuilder api={api} kids={kids} family={family} onClose={() => { setRulesOpen(false); }} onSaved={(fam) => { setFamily(fam); setRulesOpen(false); setTab("settings"); say(`Saved. ${kids.length === 1 ? `${name} sees it` : "Your children see it"} and can agree in the Suited app`); }} /> : null}
       <ChallengeLayer ch={ch} />
+      {report && reportOn ? <MonthlyReportView key={`${childId}-${report.month}-${report.start}`} api={api} childId={childId} name={name} colour={colour} month={report.month} start={report.start} onClose={() => { setReport(null); }} onTurnOn={async (n) => { await api.startChallenge(childId, { domain: n.domain, thread: n.thread, title: n.title, task: n.task, amount: n.amount }); say(`On. ${name} can see it`); await load(); }} /> : null}
       {toast ? <div className="pa-toast" role="status"><span className="pa-grow"><Txt s={toast.msg} />{toast.sim ? <><br /><SimulatedNote tone="dark" /></> : null}</span>{toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button> : null}</div> : null}
       {ready === childId && view && !celebration ? <ReadyMoment name={name} view={view} onClose={() => { setReady(null); }} /> : null}
       {celebration ? <Celebrate name={name} amount={celebration.amount} line={celebration.line} onClose={() => { setCelebration(null); }} /> : null}
@@ -325,7 +339,7 @@ function Panel({ colour, art, title, line, done, total, height }: { colour: stri
   );
 }
 
-function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, onGrade }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; onGrade: (grade: number) => void }) {
+function Today({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, onGrade, tonight, reportEntry }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; onGrade: (grade: number) => void; tonight?: React.ReactNode; reportEntry?: React.ReactNode }) {
   // Reading the child's own account (the one money is sent to): money landing is spotted, nobody needs to confirm.
   const reading = view.bank?.status === "active" && !!view.bank.balance && view.bank.matchesAccount !== false;
   const due = (view.pledges ?? []).filter((p) => p.status === "due");
@@ -449,6 +463,8 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
         </article>
       ))}
 
+      {tonight}
+
       {count === 0 && !ch.justOn ? (
         <div className="pa-card pa-done"><img src={FRANK} alt="Frank" /><div className="pa-h2">All caught up</div><div className="pa-muted" style={{ marginTop: 4 }}>Nothing needs you right now. We'll tell you when {name} finishes something.</div></div>
       ) : null}
@@ -456,6 +472,8 @@ function Today({ view, name, colour, total, how, pending, busy, run, afterSend, 
       {waiting.length ? <div className="pa-card"><div className="pa-small"><Txt s={`${reading ? `Waiting for it to land in ${name}'s account` : `Waiting for ${name} to confirm`}: ${waiting.map((p) => aed(p.amount)).join(", ")}`} /></div></div> : null}
 
       <ChallengeFeed ch={ch} />
+
+      {reportEntry}
 
       <FrankNote name={name} lessons={lessons} saved={saved} next={open[0]} cap={open[0] ? capOf(open[0]) : undefined} />
 
@@ -577,7 +595,7 @@ function TodayChoice({ v2, ...props }: { v2: boolean } & React.ComponentProps<ty
 
 type CallV2 = { key: string; label: string; tone: "task" | "reward" | "ask" | "setup" | "alert"; node: React.ReactNode };
 
-function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, onGrade }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; onGrade: (grade: number) => void }) {
+function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend, say, api, childId, onSetup, stopped, onReapprove, onAllPayments, family, onWriteRules, ch, onGrade, tonight, reportEntry }: { view: CapabilitiesView; name: string; colour: string; total: number; how: How; pending: Mandate | undefined; busy: string | null; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; afterSend: (p: Payment | undefined) => void; say: (m: string, undo?: () => void) => void; api: MoneyApi; childId: string; onSetup: () => void; stopped: boolean; onReapprove: () => void; onAllPayments: () => void; family: FamilyAgreement | null | undefined; onWriteRules: () => void; ch: Challenges; onGrade: (grade: number) => void; tonight?: React.ReactNode; reportEntry?: React.ReactNode }) {
   const [pick, setPick] = useState<string | null>(null);
   const [choresOpen, setChoresOpen] = useState(false);
   const [chorePick, setChorePick] = useState<string | null>(null);
@@ -694,6 +712,8 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
         </>
       ) : null}
 
+      {tonight}
+
 
       </div>
       <div className="pa-v2-side pa-stack">
@@ -731,6 +751,8 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
       ) : null}
 
       {waiting.length ? <div className="pa-card"><div className="pa-small"><Txt s={`${reading ? `Waiting for it to land in ${name}'s account` : `Waiting for ${name} to confirm`}: ${waiting.map((p) => aed(p.amount)).join(", ")}`} /></div></div> : null}
+
+      {reportEntry}
 
       <FrankNoteV2 name={name} moment={moment} lessons={lessons} saved={saved} next={open[0]} cap={open[0] ? capOf(open[0]) : undefined} />
 
@@ -897,7 +919,7 @@ function Fold({ on, id, open, setOpen, tile, art, title, status, children }: { o
 
 /* ───────────── Money ───────────── */
 
-function Money({ v2 = false, view, name, colour, total, how, paused, flying, onSend, onPocket }: { v2?: boolean; view: CapabilitiesView; name: string; colour: string; total: number; how: How; paused: boolean; flying: number; onSend: () => void; onPocket: () => void }) {
+function Money({ v2 = false, view, name, colour, total, how, paused, flying, onSend, onPocket, story }: { v2?: boolean; view: CapabilitiesView; name: string; colour: string; total: number; how: How; paused: boolean; flying: number; onSend: () => void; onPocket: () => void; story?: React.ReactNode }) {
   const a = view.allowance ?? null;
   const pays = [...(view.payments ?? [])];
   const jars = [{ id: "spend", name: "Spend", balance: view.account?.balance ?? 0, target: undefined as number | undefined }, ...(view.jars ?? []).map((j) => ({ id: j.id, name: j.name, balance: j.balance, target: j.target }))];
@@ -915,6 +937,7 @@ function Money({ v2 = false, view, name, colour, total, how, paused, flying, onS
     return (
       <div className="pa-stack pa-v2 pa-v2-money">
         <h1 className="pa-h1" style={{ padding: "4px 4px 0" }}>Money</h1>
+        {story}
         <div className="pa-card pa-v2-flow">
           <div className="pa-row" style={{ justifyContent: "space-between" }}><span className="pa-eyebrow">How money reaches {name}</span><span className={`pa-chip ${chip[0]}`}>{chip[1]}</span></div>
           <div className="pa-flow">
@@ -951,6 +974,7 @@ function Money({ v2 = false, view, name, colour, total, how, paused, flying, onS
   return (
     <div className="pa-stack">
       <h1 className="pa-h1" style={{ padding: "4px 4px 0" }}>Money</h1>
+      {story}
       <div className="pa-card">
         <div className="pa-row" style={{ justifyContent: "space-between" }}><span className="pa-eyebrow">How money reaches {name}</span><span className={`pa-chip ${chip[0]}`}>{chip[1]}</span></div>
         <div className="pa-flow">

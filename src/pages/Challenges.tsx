@@ -17,8 +17,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge, VoiceNote } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { SimulatedNote, useSimulated } from "../simulated";
-import { refer, type Refer } from "../pronoun";
 import { useFeature } from "../features";
+import { refer, type Refer } from "../pronoun";
 import "../challenges.css";
 
 const FRANK = "/family/frank.webp";
@@ -820,11 +820,21 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
           {c.receipt ? <button type="button" className="pa-btn ghost grow" onClick={() => { ch.setSheet({ kind: "receipt", id: c.id }); }}>See the receipt</button> : null}
         </div>
         )}
-        <div className="pa-report"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M9 12h6M9 16h6" /></svg>This goes into {ch.name}'s {month} report.</div>
+        <ReportLine name={ch.name} month={month} at={c.closedAt ?? check.at} />
       </article>
       {cheeredNow ? <div className="pa-frank"><img src={FRANK} alt="Uncle Frank" /><div className="bub"><b>Uncle Frank</b><p>Cheer sent. {ch.name} will see it straight away.</p></div></div> : null}
     </>
   );
+}
+
+/** "This goes into Omar's December report": with the monthly report on, it opens that month (Family listens). */
+function ReportLine({ name, month, at }: { name: string; month: string; at: string }) {
+  const on = useFeature("monthlyReport");
+  const icon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M9 12h6M9 16h6" /></svg>;
+  if (!on) return <div className="pa-report">{icon}This goes into {name}'s {month} report.</div>;
+  const d = new Date(at);
+  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return <button type="button" className="pa-report link" onClick={() => { window.dispatchEvent(new CustomEvent("suited:open-report", { detail: { month: ym } })); }}>{icon}<span>This goes into <b>{name}'s {month} report</b>.</span></button>;
 }
 
 /**
