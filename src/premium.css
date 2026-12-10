@@ -388,3 +388,12 @@
 .pa-photo-big { display: block; width: 100%; max-height: 52vh; object-fit: contain; border-radius: 18px; background: var(--wash, #F2F5F2); }
 .pa-warnbox { background: #FFF4F4; box-shadow: inset 0 0 0 1.5px #F3C7C7; }
 @media (prefers-reduced-motion: reduce) { .pa *, .pa *::before, .pa *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* "Waiting on Lean: this step is simulated" (src/simulated.tsx). A quiet line wherever a simulated step completes. */
+.pa-simnote { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ink-2); background: var(--wash); border-radius: 999px; padding: 5px 10px 5px 9px; }
+.pa-simnote i { width: 7px; height: 7px; border-radius: 50%; background: var(--humpback); flex: none; }
+.pa-simnote.dark { color: rgba(255, 255, 255, .78); background: rgba(255, 255, 255, .1); }
+.pa-simnote.dark i { background: var(--sky); }
+.pa-toast .pa-simnote { margin-top: 6px; }
+.pa-hero .pa-simnote { margin-top: 10px; color: inherit; background: rgba(255, 255, 255, .18); }
+.pa-hero .pa-simnote i { background: currentColor; }
