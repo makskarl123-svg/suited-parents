@@ -43,7 +43,7 @@ export interface TopUpRequest { id: string; childId: string; amount?: number; cu
 
 /* ─── Family Rules: the family's money agreement ─── */
 
-export type RuleType = "pocketMoney" | "parentsCover" | "funBudget" | "saving" | "bigPurchaseWait" | "earningExtra" | "giving" | "custom" | "leftover";
+export type RuleType = "pocketMoney" | "parentsCover" | "funBudget" | "saving" | "bigPurchaseWait" | "earningExtra" | "giving" | "custom";
 /** appliesTo: the children a rule covers; every child in the family when absent. Amounts in dirhams. */
 export type Rule =
   | { type: "pocketMoney"; amount: number; cadence: "weekly" | "monthly"; day: number; appliesTo?: string[] }
@@ -54,8 +54,7 @@ export type Rule =
   | { type: "earningExtra"; text: string; appliesTo?: string[] }
   | { type: "giving"; text?: string; percent?: number; appliesTo?: string[] }
   | { type: "custom"; title: string; text: string; appliesTo?: string[] }
-  /** What happens to change left from a topic challenge. Set once; every challenge follows it. */
-  | { type: "leftover"; choice: "return" | "keep" | "save"; appliesTo?: string[] };
+  /** What happens to change left from a topic challenge. Set once; every challenge follows it. */;
 /** A saved rule, with its title and the plain sentence both apps show ("AED 50 every Sunday"). */
 export type RuleView = Rule & { id: string; title: string; sentence: string };
 export interface RuleTemplate { type: RuleType; title: string; helper: string; example: Rule }
@@ -149,8 +148,8 @@ export interface PairingSummary { id: string; status: "waiting" | "claimed" | "c
  */
 export type ChallengeStatus = "on" | "planned" | "approved" | "paid" | "shopping" | "receiptSubmitted" | "checked" | "reflected" | "closed" | "cancelled";
 export type PayMode = "send" | "till";
-/** What happens to change left from task money. "keep" makes it reward money. */
-export type LeftoverRule = "keep" | "save" | "return";
+/** Change left from task money always stays with the child as reward money, to save or spend (Karl, 9 Dec 2026). */
+export type LeftoverRule = "keep";
 /** The child's age band. The amount is a recommendation, never a limit. */
 export interface ChallengeBand { id: string; grades: number[]; recommendedAmount: number }
 export interface PlanLine { item: string; price: number; qty: number; spotted?: boolean }
@@ -182,14 +181,12 @@ export interface TopicChallenge {
   check?: ChallengeCheck;
   /** noteRef: "vn:<id>:<seconds>", a voice note kept by the learning app. */
   reflection?: { at: string; noteRef?: string };
-  leftover?: { amount: number; rule: LeftoverRule; outcome: "reward" | "returned" | "saved" | "none"; jarId?: string; at: string; by: string };
+  leftover?: { amount: number; rule: LeftoverRule; outcome: "reward" | "none"; at: string; by: string };
   closedAt?: string;
   cancelled?: { by: string; at: string; note?: string };
   updatedAt: string;
   /** Spotted prices, ready for the plan. */
   prefill: PlanLine[];
-  /** Where the leftover rule came from: this challenge, the family rule, or the default (keep). */
-  leftoverFrom?: "challenge" | "family" | "default";
   /** practice: after the parent's "Not now". Pretend budget, no money, stars. Absent: real. */
   mode?: "real" | "practice";
   /** Which run of this topic's challenge, from 1. */
@@ -210,7 +207,7 @@ export interface ChallengesView { childId: string; band: ChallengeBand | null; c
 export interface VoiceNote { mime: string; seconds: number; transcript: string | null; audio: string; createdAt: string; expiresAt: string }
 /** A photo from a verified mission, kept for the child's year in review and profile. `url` expires in minutes. */
 export interface MissionPhoto { conceptId: string; missionName: string; conceptTitle: string; verifiedAt: string; caption: string | null; url: string; urlExpiresAt: string }
-export interface ChallengeOffer { domain: string; thread: string; title?: string; task: string; amount: number; leftoverRule?: LeftoverRule }
+export interface ChallengeOffer { domain: string; thread: string; title?: string; task: string; amount: number }
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
@@ -494,9 +491,9 @@ export class MoneyApi {
     return this.challengeStep(childId, challengeId, "check", { total, ...(items ? { items } : {}) });
   }
 
-  /** Close it and settle the change by the rule (a jar for "save"). The parent's Cheer. */
-  closeChallenge(childId: string, challengeId: string, rule?: LeftoverRule, jarId?: string): Promise<{ challenge: TopicChallenge }> {
-    return this.challengeStep(childId, challengeId, "close", { ...(rule ? { rule } : {}), ...(jarId ? { jarId } : {}) });
+  /** Close it: the parent's Cheer. Any change left stays with the child. */
+  closeChallenge(childId: string, challengeId: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "close", {});
   }
 
   cancelChallenge(childId: string, challengeId: string, note?: string): Promise<{ challenge: TopicChallenge }> {

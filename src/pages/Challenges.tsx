@@ -14,7 +14,7 @@
  * ChallengeFeed (what is happening), ChallengeLayer (banner and sheets).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, LeftoverRule, MoneyApi, TopicChallenge, VoiceNote } from "../api";
+import type { CapabilitiesView, ChallengeAgain, ChallengeCheck, ChallengeOffer, ChallengesView, Goals, GoalsDomain, GoalsThread, MoneyApi, TopicChallenge, VoiceNote } from "../api";
 import { aed, Amt, Dirham, Txt } from "../dirham";
 import { refer, type Refer } from "../pronoun";
 import { useFeature } from "../features";
@@ -733,14 +733,9 @@ export function ChallengeFeed({ ch }: { ch: Challenges }) {
 }
 
 const WAVE = [10, 18, 24, 14, 26, 20, 12, 22, 28, 16, 8, 18, 24, 12, 20, 14, 26, 10, 16, 22, 12];
-const RULE_WORDS: Record<LeftoverRule, string> = { keep: "Keep it", save: "Save it", return: "Give it back" };
 
 /** Planned against spent, the child's swaps and voice note, the change, and the Cheer that closes it. */
 function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChallenge; cheeredNow: boolean; onCheered: () => void }) {
-  const jars = ch.view?.jars ?? [];
-  const [rule, setRule] = useState<LeftoverRule>(c.leftoverRule === "save" && jars.length === 0 ? "keep" : c.leftoverRule);
-  const [jarId, setJarId] = useState<string>(c.leftover?.jarId ?? jars[0]?.id ?? "");
-  const [changing, setChanging] = useState(false);
   const check = c.check;
   if (!check) return null;
   const w = taskWords(c.task);
@@ -755,24 +750,17 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
   const extra = check.lines.filter((l) => l.status === "not-planned");
   const vn = voiceNote(c.reflection?.noteRef);
   const practice = isPractice(c);
-  const why = c.leftoverFrom === "family" || !c.leftoverFrom ? ", as your family rule says" : c.leftoverFrom === "challenge" ? ", as you chose" : "";
   const month = new Date(c.closedAt ?? check.at).toLocaleDateString("en-GB", { month: "long" });
-  const jarName = (id: string | undefined): string => { const n = jars.find((j) => j.id === id)?.name; return n ? `the ${n} jar` : "a jar"; };
-  const outRule = closed ? c.leftover?.rule ?? rule : rule;
   const key = `ch-close-${c.id}`;
   const keep = (): React.ReactNode => {
     if (till || practice) return null;
     if (over) return <div className="pa-keep warn"><img src={JAR} alt="" /><span><b>It cost <Amt n={Math.round((check.actualTotal - sent) * 100) / 100} /> more than the task money.</b> Talk it through with {ch.r.them}.</span></div>;
     if (change <= 0) return <div className="pa-keep"><img src={JAR} alt="" /><span><b>No change left.</b> Every dirham went on {w.the}.</span></div>;
-    const chip = outRule === "return" ? <span className="pa-chip task">Task money</span> : <span className="pa-chip reward">Reward</span>;
+    // Change from task money always stays with the child (Karl, 9 Dec 2026): theirs to save or spend.
     const words = closed
-      ? (outRule === "keep" ? <><b>Kept the change: <Amt n={change} /></b>. It's {ch.r.their} reward money{why}.</>
-        : outRule === "save" ? <><b>Saved the change: <Amt n={change} /></b> into {jarName(c.leftover?.jarId)}{why}.</>
-        : <><b>Change back to you: <Amt n={change} /></b>. {ch.name} hands it back{why}.</>)
-      : (outRule === "keep" ? <><b>The change: <Amt n={change} /></b>. {ch.name} keeps it as reward money{why}.</>
-        : outRule === "save" ? <><b>The change: <Amt n={change} /></b> goes into {jarName(jarId)}{why}.</>
-        : <><b>The change: <Amt n={change} /></b> goes back to you{why}.</>);
-    return <div className="pa-keep"><img src={JAR} alt="" /><span>{words} {chip}</span></div>;
+      ? <><b>Kept the change: <Amt n={change} /></b>. It's {ch.r.their} reward money, to save or spend.</>
+      : <><b>The change: <Amt n={change} /></b>. {ch.name} keeps it as reward money, to save or spend.</>;
+    return <div className="pa-keep"><img src={JAR} alt="" /><span>{words} <span className="pa-chip reward">Reward</span></span></div>;
   };
   return (
     <>
@@ -796,16 +784,6 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
         ) : null}
         {vn ? <VoicePlayer ch={ch} c={c} seconds={vn.seconds} /> : null}
         {keep()}
-        {!closed && !till && change > 0 ? (
-          changing ? (
-            <div className="pa-rule">
-              <div className="pa-seg2" role="group" aria-label="The change">{(["keep", "save", "return"] as const).map((r) => <button key={r} type="button" aria-pressed={rule === r} disabled={r === "save" && jars.length === 0} onClick={() => { setRule(r); }}>{RULE_WORDS[r]}</button>)}</div>
-              {rule === "save" && jars.length > 1 ? <div className="pa-dchips" role="group" aria-label="Jar">{jars.map((j) => <button key={j.id} type="button" aria-pressed={jarId === j.id} onClick={() => { setJarId(j.id); }}>{j.name}</button>)}</div> : null}
-              {jars.length === 0 ? <div className="pa-small" style={{ marginTop: 6 }}>{ch.name} has no jars yet, so the change can't be saved into one.</div> : null}
-              <button type="button" className="pa-link" onClick={() => { setChanging(false); }}>Done</button>
-            </div>
-          ) : <button type="button" className="pa-link small" onClick={() => { setChanging(true); }}>Change what happens to the change</button>
-        ) : null}
         {practice ? (
           <div className="pa-keep"><span className="pa-stars big" aria-label={`${c.practice?.stars ?? 0} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= (c.practice?.stars ?? 0) ? "on" : ""}>★</i>)}</span><span><b>{c.practice ? "Practice done." : "Practice, no money."}</b> {c.practice?.badge ? `${ch.name} earned the Practice Planner badge. ` : ""}No money moved.</span></div>
         ) : null}
@@ -815,7 +793,7 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
           </div>
         ) : (
         <div className="pa-acts">
-          <button type="button" className="pa-cheer" aria-pressed={closed} disabled={closed || ch.busy === key} onClick={() => void ch.act(key, () => ch.api.closeChallenge(ch.childId, c.id, till ? undefined : rule, !till && rule === "save" && change > 0 ? jarId : undefined), () => { onCheered(); return `${ch.name} got your cheer`; })} aria-label={closed ? `You cheered ${ch.name}` : `Cheer ${ch.name}`}><Heart filled={closed} />{closed ? "Cheered" : "Cheer"}</button>
+          <button type="button" className="pa-cheer" aria-pressed={closed} disabled={closed || ch.busy === key} onClick={() => void ch.act(key, () => ch.api.closeChallenge(ch.childId, c.id), () => { onCheered(); return `${ch.name} got your cheer`; })} aria-label={closed ? `You cheered ${ch.name}` : `Cheer ${ch.name}`}><Heart filled={closed} />{closed ? "Cheered" : "Cheer"}</button>
           {c.receipt ? <button type="button" className="pa-btn ghost grow" onClick={() => { ch.setSheet({ kind: "receipt", id: c.id }); }}>See the receipt</button> : null}
         </div>
         )}
@@ -965,8 +943,6 @@ function ChallengeStarter({ ch, onClose }: { ch: Challenges; onClose: () => void
   const [task, setTask] = useState(TASKS[0] ?? "Family dinner");
   const [amount, setAmount] = useState<number | null>(rec);
   const [other, setOther] = useState(false);
-  const [rule, setRule] = useState<LeftoverRule>("keep");
-  const jars = ch.view?.jars ?? [];
   useEffect(() => { if (!pick && first) { setPick(first); setDomainCode(first.domain.code); } }, [first, pick]);
   useEffect(() => {
     const k = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); };
@@ -1023,14 +999,10 @@ function ChallengeStarter({ ch, onClose }: { ch: Challenges; onClose: () => void
           </div>
           {other ? <OtherAmount onChange={setAmount} focus /> : null}
 
-          <div className="pa-eyebrow" style={{ margin: "22px 4px 0" }}>The change</div>
-          <button type="button" className="pa-choice" aria-pressed={rule === "keep"} onClick={() => { setRule("keep"); }}><div className="pa-grow"><b>Keep the change</b><small>What's left becomes {ch.name}'s reward money.</small></div><span className="pa-chip reward">Reward</span></button>
-          <button type="button" className="pa-choice" aria-pressed={rule === "save"} disabled={jars.length === 0} onClick={() => { setRule("save"); }}><div className="pa-grow"><b>Save it into a jar</b><small>{jars.length ? `What's left goes into one of ${ch.name}'s jars. You pick the jar at the end.` : `${ch.name} has no jars yet.`}</small></div></button>
-          <button type="button" className="pa-choice" aria-pressed={rule === "return"} onClick={() => { setRule("return"); }}><div className="pa-grow"><b>Give it back</b><small>{ch.name} hands what's left back to you.</small></div><span className="pa-chip task">Task money</span></button>
-          <p className="pa-muted" style={{ margin: "14px 4px 0" }}>{ch.name} sees the goal now. Nothing moves until you approve the plan.</p>
+          <p className="pa-muted" style={{ margin: "14px 4px 0" }}>{ch.name} sees the goal now. Nothing moves until you approve the plan. Any change left is {ch.name}'s to keep, to save or spend.</p>
         </div>
         <div className="pa-fp-foot">
-          <button type="button" className="pa-btn block" disabled={!ok || ch.busy === "ch-on"} onClick={() => { if (ok) void ch.turnOn({ domain: pick.domain.code, thread: pick.thread.code, title: pick.thread.name, task: trimmed, amount, leftoverRule: rule }, onClose); }}>{ok ? <span>Turn on · <Amt n={amount} /></span> : "Choose a topic, a task and an amount"}</button>
+          <button type="button" className="pa-btn block" disabled={!ok || ch.busy === "ch-on"} onClick={() => { if (ok) void ch.turnOn({ domain: pick.domain.code, thread: pick.thread.code, title: pick.thread.name, task: trimmed, amount }, onClose); }}>{ok ? <span>Turn on · <Amt n={amount} /></span> : "Choose a topic, a task and an amount"}</button>
         </div>
       </div>
     </div>
