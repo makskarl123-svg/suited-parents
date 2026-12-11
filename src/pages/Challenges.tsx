@@ -19,6 +19,7 @@ import { aed, Amt, Dirham, Txt } from "../dirham";
 import { SimulatedNote, useSimulated } from "../simulated";
 import { useFeature } from "../features";
 import { refer, type Refer } from "../pronoun";
+import { compared, KIND_COLOUR, libraryOwns, simulated } from "./library/helpers";
 import "../challenges.css";
 
 const FRANK = "/family/frank.webp";
@@ -28,7 +29,7 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const TASKS = ["Family dinner", "Weekly snacks", "A picnic", "A birthday gift"];
 const MAX_AMOUNT = 10_000;
 /** States where the child (or the bank) moves next: check back now and then. */
-const WAITS: readonly TopicChallenge["status"][] = ["on", "approved", "paid", "shopping", "receiptSubmitted", "checked"];
+const WAITS: readonly TopicChallenge["status"][] = ["on", "approved", "paid", "shopping", "receiptSubmitted", "checked", "saving"];
 const DONE_SHOWN_MS = 3 * 86_400_000;
 
 /* ───────────── small helpers (tested) ───────────── */
@@ -50,8 +51,23 @@ export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 
 export function taskWords(task: string): { core: string; a: string; the: string } {
   const raw = task.trim();
   const preset = TASKS.some((t) => t.toLowerCase() === raw.toLowerCase());
-  let core = raw.replace(/^(a|an|the)\s+/i, "");
+  // "Plan a family dinner" and "Throw my birthday party" are already sentences: keep only the thing itself.
+  const stripped = raw.replace(/^(plan|make|cook|buy|organi[sz]e|do|run|host|throw)\s+/i, "").replace(/^(my|your|his|her|our)\s+/i, "");
+  const verb = stripped !== raw && stripped.trim() !== "";
+  let core = (verb ? stripped : raw).replace(/^(a|an|the)\s+/i, "");
+  if (!core) core = raw;
   if (preset) core = core.charAt(0).toLowerCase() + core.slice(1);
+  const a = /s$/i.test(core) ? core : /^[aeiou]/i.test(core) ? `an ${core}` : `a ${core}`;
+  return { core, a, the: `the ${core}` };
+}
+
+/** Names that keep their capital in the middle of a sentence. */
+const PROPER = /^(Eid|Ramadan|Diwali|Christmas|Chinese|Lunar|Emirati|Arabic|Expo|Dubai|UAE)\b/;
+/** A challenge's words: the parent's task for a topic challenge, the catalogue title (lower case in a sentence) for a library one. */
+export function wordsOf(c: Pick<TopicChallenge, "task" | "libraryId" | "topic">): { core: string; a: string; the: string } {
+  if (!c.libraryId) return taskWords(c.task);
+  const w = taskWords(c.topic.title);
+  const core = PROPER.test(w.core) ? w.core : w.core.charAt(0).toLowerCase() + w.core.slice(1);
   const a = /s$/i.test(core) ? core : /^[aeiou]/i.test(core) ? `an ${core}` : `a ${core}`;
   return { core, a, the: `the ${core}` };
 }
@@ -135,7 +151,7 @@ export interface Challenges {
 }
 
 /** Everything challenge-shaped for one child. Calls nothing while the flag is off. */
-export function useChallenges({ api, childId, name, colour, view, say, reload }: { api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null; say: (m: string) => void; reload: () => Promise<void> }): Challenges {
+export function useChallenges({ api, childId, name, colour, view, say, reload, library = false }: { api: MoneyApi; childId: string; name: string; colour: string; view: CapabilitiesView | null; say: (m: string) => void; reload: () => Promise<void>; /** The Challenge Library flag (useLibraryOn): library challenges come too. */ library?: boolean }): Challenges {
   // The moneyChallenges feature (features.ts: the tester ring, UAE families only; VITE_MONEY_CHALLENGES=on forces it).
   const on = useFeature("moneyChallenges");
   const [data, setData] = useState<ChallengesView | null>(null);
@@ -159,8 +175,8 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
     for (const c of d.challenges) {
       const before = seen[c.id];
       if (before === c.status) continue;
-      const w = taskWords(c.task);
-      if (c.status === "planned" && c.plan) next = { id: c.id, title: `${nameRef.current} sent the ${w.core} plan`, sub: `${aed(c.plan.total)} of ${aed(c.amount)} · tap to look` };
+      const w = wordsOf(c);
+      if (c.status === "planned" && c.plan && !(c.decision && c.mode !== "practice")) next = { id: c.id, title: `${nameRef.current} sent the ${w.core} plan`, sub: `${aed(c.plan.total)} of ${aed(c.amount)} · tap to look` };
       if ((c.status === "checked" || c.status === "reflected") && c.check && !["checked", "reflected", "closed"].includes(before ?? "")) {
         next = { id: c.id, title: `${nameRef.current}'s ${w.core} result is in`, sub: `${howClose(c.check).long}${voiceNote(c.reflection?.noteRef) ? " · and a voice note" : ""}` };
       }
@@ -174,7 +190,8 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
     if (!on || !childId) return;
     const mine = ++seq.current;
     try {
-      const d = await api.challenges(childId);
+      // With the Challenge Library on, library challenges come too (they run on these same cards).
+      const d = await api.challenges(childId, library);
       if (mine !== seq.current) return;
       // A step the child or the bank took since the last look: the payments and balance change with it.
       const moved = d.challenges.some((c) => { const b = statuses.current.get(c.id); return b !== undefined && b !== c.status; });
@@ -186,7 +203,7 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
       // 404: the Money service has no challenges yet. Anything else: stay quiet, the rest of the app works.
       if (mine === seq.current) setData(null);
     }
-  }, [api, childId, notice, on]);
+  }, [api, childId, notice, on, library]);
 
   useEffect(() => {
     setData(null); setGoals(null); setJustOn(null); setSheet(null); setBanner(null); statuses.current = new Map();
@@ -228,11 +245,13 @@ export function useChallenges({ api, childId, name, colour, view, say, reload }:
 
   const list = useMemo(() => data?.challenges ?? [], [data]);
   const again = useMemo(() => (data?.again ?? []).find((a) => dismissTick >= 0 && !store.get(againKey(childId, a)) && !list.some((c) => isActive(c) && c.topic.domain === a.domain && c.topic.thread === a.thread)) ?? null, [data, childId, dismissTick, list]);
-  const nudges = list.filter((c) => isPractice(c) && c.nudgeDue && dismissTick >= 0 && !store.get(nudgeKey(c.id)));
+  const nudges = list.filter((c) => isPractice(c) && !c.libraryId && c.nudgeDue && dismissTick >= 0 && !store.get(nudgeKey(c.id)));
+  // Asks, goals, decisions and the party's plan are the library's to count (library/Library.tsx).
+  const mine = list.filter((c) => !libraryOwns(c));
   const count = (suggestion ? 1 : 0) + (again ? 1 : 0) + nudges.length
-    + list.filter((c) => c.status === "planned" && !isPractice(c)).length
-    + list.filter((c) => c.status === "receiptSubmitted" && !!c.receiptProblem).length
-    + list.filter((c) => c.status === "approved" && c.payment?.status === "failed").length;
+    + mine.filter((c) => c.status === "planned" && !isPractice(c)).length
+    + mine.filter((c) => c.status === "receiptSubmitted" && !!c.receiptProblem).length
+    + mine.filter((c) => c.status === "approved" && c.payment?.status === "failed").length;
 
   const act = async (key: string, fn: () => Promise<{ challenge: TopicChallenge }>, after?: (c: TopicChallenge) => string | undefined): Promise<void> => {
     setBusy(key);
@@ -408,7 +427,7 @@ export function challengeMoment(ch: Challenges): ChallengeMoment | null {
 /** The cards that need the parent, for the Your call section of Today. */
 export function ChallengeCalls({ ch }: { ch: Challenges }) {
   if (!ch.on) return null;
-  const list = ch.data?.challenges ?? [];
+  const list = (ch.data?.challenges ?? []).filter((c) => !libraryOwns(c));
   const fresh = list.find((c) => c.id === ch.justOn && c.status === "on");
   return (
     <>
@@ -484,7 +503,7 @@ function AgainCard({ ch, a }: { ch: Challenges; a: ChallengeAgain }) {
 
 /** Two weeks after "Not now": once, gently, what the practice showed and the door to the real thing. Never pressure. */
 function NudgeCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   const rec = ch.data?.band?.recommendedAmount ?? c.amount;
   const done = c.status === "closed" && c.practice;
   return (
@@ -504,7 +523,7 @@ function NudgeCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
 /** Just turned on: the same card, answered. */
 function OnCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
   const t = threadOf(ch, c);
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   return (
     <>
       <article className="pa-post" id={`ch-${c.id}`}>
@@ -535,7 +554,7 @@ function ApproveCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
   const [back, setBack] = useState(false);
   const [note, setNote] = useState("");
   if (!plan) return null;
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   const t = threadOf(ch, c);
   const finished = !t || t.thread.done >= t.thread.total;
   const opts = Array.from(new Set([plan.total, Math.ceil(plan.total / 10) * 10, c.amount])).filter((v) => v >= plan.total && v <= c.amount).sort((a, b) => a - b);
@@ -544,15 +563,17 @@ function ApproveCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
   return (
     <article className="pa-post" id={`ch-${c.id}`}>
       <Seen name={ch.name} child={false} when={whenOf(plan.at)} />
-      {ch.compact
-        ? <div className="pa-say"><Av ch={ch} />{ch.name}'s <em>plan for</em> {w.the}: <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>
+      {c.libraryId
+        ? <div className="pa-say"><Av ch={ch} />{ch.name} <em>planned</em> {w.the}: <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>
+        : ch.compact ? <div className="pa-say"><Av ch={ch} />{ch.name}'s <em>plan for</em> {w.the}: <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>
         : <div className="pa-say"><Av ch={ch} />{ch.name} <em>{finished ? "finished" : "is learning"}</em> {c.topic.title}. <em>We challenged {ch.name} to plan {w.the}. Here is the budget:</em> <Amt n={plan.total} /> <em>of</em> <Amt n={c.amount} /></div>}
-      <div className="pa-chpanel">
+      <div className="pa-chpanel" style={c.kind ? { background: KIND_COLOUR[c.kind].panel } : undefined}>
         <div className="pa-lst">
           {plan.lines.map((l, i) => <div key={i} className="pa-lr"><span>{l.spotted ? <i className="pa-spot" title={`${ch.name} spotted this price`} /> : null}{l.item}{l.qty > 1 ? ` × ${l.qty}` : ""}</span><b><Amt n={Math.round(l.price * l.qty * 100) / 100} /></b></div>)}
           <div className="pa-lr tot"><span>{ch.name}'s plan</span><b><Amt n={plan.total} /></b></div>
         </div>
         {spotted ? <div className="pa-legend"><i className="pa-spot" />Prices {ch.name} spotted</div> : null}
+        {compared(plan.lines).length ? <div className="pa-legend" style={c.kind ? { color: KIND_COLOUR[c.kind].ink } : undefined}>{cap(ch.r.they)} compared: {compared(plan.lines).map((x, i) => <span key={i}>{i ? " · " : ""}{x.other} <Amt n={x.otherCost} /> or {x.chose} <Amt n={x.choseCost} /></span>)}</div> : null}
       </div>
       {amts ? (
         <>
@@ -580,7 +601,7 @@ function ApproveCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
 
 function FailedCard({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
   const p = (ch.view?.payments ?? []).find((x) => x.id === c.payment?.paymentId);
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   const key = `ch-retry-${c.id}`;
   return (
     <article className="pa-post" id={`ch-${c.id}`}>
@@ -637,7 +658,7 @@ function Stepper({ stage }: { stage: number }) {
 
 /** The live card: where the challenge is, one line of what happens next. */
 function Tracker({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   const till = c.approval?.payMode === "till";
   const sent = sentOf(c);
   const p = c.payment?.status;
@@ -675,6 +696,7 @@ function Tracker({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
           <Seen name={ch.name} child when={whenOf(c.approval?.at)} end={<span className="pa-chip ok">Arrived</span>} />
           <div className="pa-say">You <em>sent</em> {ch.name} <Amt n={sent} /> <em>for</em> {w.the}</div>
           <div style={{ marginTop: 8 }}><span className="pa-chip task">Task money</span></div>
+          {simulated(ch.view?.payments, [c.payment]) ? <div style={{ marginTop: 8 }}><SimulatedNote /></div> : null}
         </div>
       ) : null}
     </>
@@ -683,7 +705,7 @@ function Tracker({ ch, c }: { ch: Challenges; c: TopicChallenge }) {
 
 /** While the topic is still being learned: progress, and the prices the child spotted for the challenge. */
 function Learning({ ch, c, t }: { ch: Challenges; c: TopicChallenge; t: { domain: GoalsDomain; thread: GoalsThread } }) {
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   const items = c.spotted.map((s) => lc(s.item));
   return (
     <>
@@ -708,7 +730,7 @@ export function ChallengeFeed({ ch }: { ch: Challenges }) {
   const [cheered, setCheered] = useState<Set<string>>(() => new Set());
   if (!ch.on) return null;
   // A plan to approve sits in Your call; a practice's plan needs nobody, so it shows here.
-  const list = (ch.data?.challenges ?? []).filter((c) => c.status !== "cancelled" && (c.status !== "planned" || isPractice(c)) && c.id !== ch.justOn);
+  const list = (ch.data?.challenges ?? []).filter((c) => !libraryOwns(c) && c.status !== "cancelled" && (c.status !== "planned" || isPractice(c)) && c.id !== ch.justOn);
   // Going first (newest first), then the latest finished one (and any cheered just now).
   let finished = 0;
   const shown = list.filter((c) => c.status !== "closed" || cheered.has(c.id) || Date.now() - Date.parse(c.closedAt ?? "") < DONE_SHOWN_MS)
@@ -739,11 +761,12 @@ const WAVE = [10, 18, 24, 14, 26, 20, 12, 22, 28, 16, 8, 18, 24, 12, 20, 14, 26,
 function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChallenge; cheeredNow: boolean; onCheered: () => void }) {
   const check = c.check;
   if (!check) return null;
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   const close = howClose(check);
   const closed = c.status === "closed";
   const sent = sentOf(c);
-  const till = c.approval?.payMode === "till";
+  // Paid part by part (the party): each payment was decided on its own, so there is no single sum to settle here.
+  const till = c.approval?.payMode === "till" || c.approval?.payMode === "parts";
   const change = Math.max(0, Math.round((sent - check.actualTotal) * 100) / 100);
   const over = !till && check.actualTotal > sent + 0.005;
   const max = Math.max(check.plannedTotal, check.actualTotal, c.mode === "practice" ? 0 : c.amount, 1);
@@ -788,7 +811,7 @@ function Result({ ch, c, cheeredNow, onCheered }: { ch: Challenges; c: TopicChal
         {practice ? (
           <div className="pa-keep"><span className="pa-stars big" aria-label={`${c.practice?.stars ?? 0} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= (c.practice?.stars ?? 0) ? "on" : ""}>★</i>)}</span><span><b>{c.practice ? "Practice done." : "Practice, no money."}</b> {c.practice?.badge ? `${ch.name} earned the Practice Planner badge. ` : ""}No money moved.</span></div>
         ) : null}
-        {practice ? (
+        {practice && c.libraryId ? null : practice ? (
           <div className="pa-acts">
             <button type="button" className="pa-btn grow" disabled={ch.busy === "ch-on"} onClick={() => void ch.turnOn({ domain: c.topic.domain, thread: c.topic.thread, task: c.task, amount: ch.data?.band?.recommendedAmount ?? c.amount })}>Make it real</button>
           </div>
@@ -917,7 +940,7 @@ function SentSheet({ ch, c, onClose }: { ch: Challenges; c: TopicChallenge; onCl
   const simulated = useSimulated();
   const done = c.status !== "approved" || c.payment?.status === "confirmed";
   const amount = sentOf(c);
-  const w = taskWords(c.task);
+  const w = wordsOf(c);
   return (
     <Sheet onClose={onClose} label={done ? `Sent to ${ch.name}` : `Sending to ${ch.name}`}>
       <h3 className="c">{done ? `Sent to ${ch.name}` : <>Sending <Amt n={amount} /> to {ch.name}</>}</h3>
