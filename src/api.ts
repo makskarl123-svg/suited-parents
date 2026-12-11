@@ -97,7 +97,7 @@ export interface Goals { childId: string; grade: number; domains: GoalsDomain[];
  * sent: moving. confirmed: by the bank, or by the parent and the child together. failed: refused.
  */
 export type PaymentStatus = "due" | "sent" | "detected" | "confirmed" | "failed";
-export interface Payment { id: string; childId: string; kind: "allowance" | "pledge" | "ask" | "top-up" | "challenge"; moneyKind?: "task" | "reward"; challengeId?: string; amount: number; currency: string; description: string; fromGuardianId: string; /** Who sent it, in words (the Money service, Dec 2026). Never an id. */ from?: { label: string | null; name: string | null } | null; status: PaymentStatus; history: { status: PaymentStatus; at: string; by: string; note?: string }[]; confirmedBy?: "provider" | "bank-read" | "family"; parentSaidSentAt?: string; childSaidReceivedAt?: string; failureReason?: string; createdAt: string }
+export interface Payment { id: string; childId: string; kind: "allowance" | "pledge" | "ask" | "top-up" | "challenge"; /** The lean-sim connector: this step is simulated until Lean is live. */ simulated?: boolean; moneyKind?: "task" | "reward"; challengeId?: string; amount: number; currency: string; description: string; fromGuardianId: string; /** Who sent it, in words (the Money service, Dec 2026). Never an id. */ from?: { label: string | null; name: string | null } | null; status: PaymentStatus; history: { status: PaymentStatus; at: string; by: string; note?: string }[]; confirmedBy?: "provider" | "bank-read" | "family"; parentSaidSentAt?: string; childSaidReceivedAt?: string; failureReason?: string; createdAt: string }
 
 /** The child's own account, as Suited shows it. The IBAN stays with the payments provider. */
 export interface Payee { label: string; last4: string; registeredAt: string; check?: { result: PayeeCheck["result"]; maskedName?: string; bankName?: string; at: string } | null }
@@ -148,13 +148,16 @@ export interface PairingSummary { id: string; status: "waiting" | "claimed" | "c
  * on → planned → approved → (send) paid → shopping → receiptSubmitted → checked → reflected → closed.
  * "till" skips paid; cancelled from on, planned or approved.
  */
-export type ChallengeStatus = "on" | "planned" | "approved" | "paid" | "shopping" | "receiptSubmitted" | "checked" | "reflected" | "closed" | "cancelled";
-export type PayMode = "send" | "till";
+export type ChallengeStatus = "asked" | "on" | "planned" | "approved" | "paid" | "shopping" | "receiptSubmitted" | "checked" | "reflected" | "saving" | "closed" | "cancelled";
+/** parts: the party, each payment approved as the child books and buys (Challenge Library). */
+export type PayMode = "send" | "till" | "parts";
 /** Change left from task money always stays with the child as reward money, to save or spend (Karl, 9 Dec 2026). */
 export type LeftoverRule = "keep";
 /** The child's age band. The amount is a recommendation, never a limit. */
 export interface ChallengeBand { id: string; grades: number[]; recommendedAmount: number }
-export interface PlanLine { item: string; price: number; qty: number; spotted?: boolean }
+export interface PlanLine { item: string; price: number; qty: number; spotted?: boolean;
+  /** The party: which part this line is ("venue"), and the other option the child compared, with what it would have cost. */
+  part?: string; alt?: { item: string; price: number } }
 /** One receipt line: `price` is the line's total. */
 export interface ReceiptItem { name: string; price: number; qty: number }
 export interface CheckLine { item: string; planned?: number; actual?: number; diff?: number; status: "on-plan" | "close" | "over" | "under" | "not-planned" | "not-bought" }
@@ -196,12 +199,65 @@ export interface TopicChallenge {
   suggestAgainAt?: string;
   declined?: { by: string; at: string; nudgeAt: string };
   practice?: { stars: 1 | 2 | 3; badge?: "practice-planner" };
+  /** A finished real run: the practice stars, and the Real Planner badge on the child's first. */
+  earned?: { stars: 1 | 2 | 3; badge?: "real-planner" };
   topicProgress?: { done: number; total: number; complete: boolean };
   /** Planning waits until the topic's lessons are done. */
   locked?: boolean;
   /** The one gentle nudge about a practice, two weeks after "Not now". */
   nudgeDue?: boolean;
+  /* ─── Challenge Library (only with ?library=1) ─── */
+  kind?: LibraryKind;
+  /** The catalogue entry, or "custom" for one a parent wrote. */
+  libraryId?: string;
+  assigned?: { by: string; at: string; occasion?: string; dueBy?: string; payMode?: PayMode; openedEarly?: boolean; does?: string };
+  /** The child picked it and asked; nothing starts until a parent says yes. */
+  asked?: { at: string; note?: string };
+  /** No money moves: a decision. */
+  decision?: boolean;
+  /** The party: each payment the child asks for as they book and buy. */
+  parts?: PartPayment[];
+  goal?: GoalTerms;
+  goalProgress?: { saved: number; matchPaid: number; matchDue: number; total: number; target: number };
+  /** The party: everything the parent has approved so far. */
+  partsApproved?: number;
 }
+export interface PartPayment { id: string; part: string; item: string; amount: number; note?: string; status: "asked" | "approved" | "declined"; askedAt: string; decided?: { by: string; at: string; payMode?: "send" | "till" }; payment?: { paymentId: string; status: PaymentStatus; simulated?: boolean } }
+/** A savings goal: the target, the date and the parent's match (0.5 = 1 for every 2 saved). */
+export interface GoalTerms { target: number; by?: string; match: number; jarId?: string; startBalance?: number; acceptedAt?: string; matchPaid: number; matchPayments: { paymentId: string; amount: number; status: PaymentStatus; at: string; simulated?: boolean }[] }
+
+/* ─── The Challenge Library ─── */
+
+export type LibraryKind = "topic" | "life" | "seasonal" | "goal";
+export type BandKey = "g13" | "g45" | "g67";
+export type EntryState = "done" | "active" | "asked" | "ready" | "locked" | "off" | "soon";
+export interface LibraryBand { label: string; short: string; how: string; amount: [number, number]; pay: string }
+/** One catalogue entry for this child. `recommended` null: no money moves (a decision). Amounts are recommendations only. */
+export interface LibraryEntry {
+  id: string; kind: LibraryKind; title: string; icon: string; ladder: string; ladderName: string; level: number; levelLabel: string;
+  bands: BandKey[]; fits: boolean; flagship: boolean; recommended: [number, number] | null; decision: boolean; does: string; sees: string;
+  unlock?: string; season?: string; optional?: "faith" | "family"; safety?: string; lessons: { code: string; title: string }[];
+  state: EntryState; why?: string; opened?: boolean; challengeId?: string; doneCount: number;
+}
+export interface LibraryLadder { id: string; name: string; line: string; steps: { id: string; title: string; level: number; state: "done" | "current" | "ahead" | "locked" }[] }
+export interface PartyPart { id: string; name: string; icon: string; options: { name: string; cost?: number; perGuest?: number }[] }
+export interface LibraryView {
+  childId: string; grade: number; band: BandKey | null; bandInfo: LibraryBand | null;
+  kinds: Record<LibraryKind, { label: string; plural: string; blurb: string }>; safeRules: string[];
+  festivals: { id: string; label: string; on: boolean }[]; hidden: string[]; partyParts: PartyPart[];
+  counts: { done: number; ready: number }; entries: LibraryEntry[]; ladders: LibraryLadder[]; running: TopicChallenge[];
+}
+/** The library's money story so far (GET .../library/story). */
+export interface LibraryStory {
+  childId: string; displayName: string;
+  tiles: { done: number; planGapNow: number | null; planGapThen: number | null; kept: number; given: number; independent: number };
+  timeline: { id: string; at: string; title: string; kind: LibraryKind; planned?: number; spent?: number; gapPct?: number; over?: boolean; note?: string }[];
+  highlights: { label: string; text: string }[];
+  next: { id: string; title: string; level: string; ladder: string } | null;
+}
+export interface LibraryAssign { amount?: number; payMode?: PayMode; occasion?: string; dueBy?: string; match?: number; by?: string }
+export interface LibraryCustom { title: string; does: string; amount: number; payMode?: "send" | "till"; occasion?: string; dueBy?: string }
+export interface LibrarySettingsChange { festivals?: Record<string, boolean>; hidden?: string[]; open?: string; close?: string }
 /** A topic whose challenge closed a month or more ago: it can run again. */
 export interface ChallengeAgain { domain: string; thread: string; title: string; task: string; lastRun: number; closedAt: string }
 export interface ChallengesView { childId: string; band: ChallengeBand | null; challenges: TopicChallenge[]; again?: ChallengeAgain[] }
@@ -458,8 +514,8 @@ export class MoneyApi {
   /* ─── Topic challenges ─── */
 
   /** The child's challenges and age band (with the recommended amount). */
-  challenges(childId: string): Promise<ChallengesView> {
-    return this.call(`/children/${encodeURIComponent(childId)}/challenges`);
+  challenges(childId: string, library = false): Promise<ChallengesView> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges${library ? "?library=1" : ""}`);
   }
 
   /** "Not now": the child still gets the topic's challenge, as practice with pretend money. */
@@ -540,6 +596,48 @@ export class MoneyApi {
   /** "We talked about it": the child sees a small cheer. */
   tonightTalked(childId: string, lessonId: string): Promise<{ talked: { at: string } }> {
     return this.call(`/children/${encodeURIComponent(childId)}/tonight/${encodeURIComponent(lessonId)}/talked`, { method: "POST", body: "{}" });
+  }
+
+  /* ─── The Challenge Library (behind VITE_CHALLENGE_LIBRARY) ─── */
+
+  /** Every entry for this child (fits marks their band), the ladders, the family's choices and what is running. */
+  library(childId: string): Promise<LibraryView> {
+    return this.call(`/children/${encodeURIComponent(childId)}/library`);
+  }
+
+  /** The money story so far: tiles, the plan gap over time, highlights and what is next. */
+  libraryStory(childId: string): Promise<LibraryStory> {
+    return this.call(`/children/${encodeURIComponent(childId)}/library/story`);
+  }
+
+  /** Assign an entry. A child's waiting ask for it becomes this challenge (a yes). */
+  assignLibrary(childId: string, libraryId: string, body: LibraryAssign): Promise<{ challenge: TopicChallenge }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/library/${encodeURIComponent(libraryId)}/assign`, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  /** A challenge the parent wrote. 400 with a plain reason when it breaks a safe rule. The band only recommends an amount, never caps it. */
+  customLibrary(childId: string, body: LibraryCustom): Promise<{ challenge: TopicChallenge }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/library/custom`, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  /** Festivals on or off, school-year seasons off, a lock opened early. */
+  librarySettings(childId: string, body: LibrarySettingsChange): Promise<{ settings: unknown }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/library/settings`, { method: "PUT", body: JSON.stringify(body) });
+  }
+
+  /** "Not now" to a child's ask: practice with a pretend budget. */
+  notNowAsk(childId: string, challengeId: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "not-now", {});
+  }
+
+  /** One party payment: send it, pay at the till, or not this one. */
+  decidePart(childId: string, challengeId: string, partId: string, approve: boolean, payMode?: "send" | "till"): Promise<{ challenge: TopicChallenge }> {
+    return this.call(`/children/${encodeURIComponent(childId)}/challenges/${encodeURIComponent(challengeId)}/parts/${encodeURIComponent(partId)}/decide`, { method: "POST", body: JSON.stringify({ approve, ...(payMode ? { payMode } : {}) }) });
+  }
+
+  /** Send the goal match that is due now. */
+  sendMatch(childId: string, challengeId: string): Promise<{ challenge: TopicChallenge }> {
+    return this.challengeStep(childId, challengeId, "send-match", {});
   }
 }
 
