@@ -703,7 +703,6 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
 
       <JustOnCard ch={chv} />
       {view.grade?.notice ? <GradeNoticeCard notice={view.grade.notice} name={name} busy={busy === "grade-notice"} onSeen={() => void run("grade-notice", async () => { await api.seeGradeNotice(childId); })} /> : null}
-      <ChallengeFeed ch={chv} />
 
       {current ? (
         <>
@@ -711,6 +710,8 @@ function TodayV2({ view, name, colour, total, how, pending, busy, run, afterSend
           <div key={current.key} className={`pa-v2-call tone-${current.tone}`}>{current.node}</div>
         </>
       ) : null}
+
+      <ChallengeFeed ch={chv} />
 
       {tonight}
 
