@@ -28,7 +28,7 @@ import { payerLabel, paymentTitle, topUpNote } from "../sender";
 const Me = createContext<string | null>(null);
 
 type Tab = "today" | "money" | "rewards" | "settings";
-const ART = { coins: "/money/art/coin-stack.webp", gift: "/money/art/gift.webp", trophy: "/money/art/trophy.webp", jar: "/money/art/jar-coins.webp", vault: "/money/art/vault.webp", piggy: "/money/art/piggy.webp", key: "/money/art/key.webp", metro: "/money/art/metro.webp", padlock: "/money/art/padlock.webp", headphones: "/money/art/headphones.webp" };
+const ART = { coins: "/money/art/coin-stack.webp", gift: "/money/art/gift.webp", trophy: "/money/art/trophy.webp", jar: "/money/art/jar-coins.webp", vault: "/money/art/vault.webp", key: "/money/art/key.webp", metro: "/money/art/metro.webp", padlock: "/money/art/padlock.webp", headphones: "/money/art/headphones.webp" };
 const FRANK = "/family/frank.webp";
 const KID_COLOURS = ["#FF9600", "#CE82FF", "#1CB0F6", "#58CC02"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1283,7 +1283,7 @@ function Settings({ v2 = false, view, name, api, childId, mine, busy, run, onPer
         </Fold>
       ) : null}
 
-      {setup?.readsBalances ? <Fold {...F} id="balance" tile="#FFC800" art={ART.piggy} title={`${name}'s balance`} status={view.bank?.status === "active" ? "Shared with Suited" : "Not shared"}><BankBalance view={view} name={name} api={api} childId={childId} busy={busy} run={run} /></Fold> : null}
+      {setup?.readsBalances ? <Fold {...F} id="balance" tile="#FFC800" art={ART.jar} title={`${name}'s balance`} status={view.bank?.status === "active" ? "Shared with Suited" : "Not shared"}><BankBalance view={view} name={name} api={api} childId={childId} busy={busy} run={run} /></Fold> : null}
 
       <Fold {...F} id="consent" tile="#FF4B4B" art={ART.trophy} title="Learning and money" status={consent?.withdrawnAt ? "Consent withdrawn" : "Lessons can unlock rewards you approve"}>
       <div className="pa-card">
